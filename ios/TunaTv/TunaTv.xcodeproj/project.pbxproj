@@ -1,0 +1,294 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+/* Begin PBXBuildFile section */
+		C5D58EAE5B115D8DDC214EAA /* BrowseViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83F82C1AA58C3FD034DDE5B9 /* BrowseViews.swift */; };
+		D7F1BB6D425CB05202D1EC39 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3836D2C4A8EB8FF22479DD8F /* Components.swift */; };
+		434701FB0D793D883542206F /* DetailViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57AE78B7DBB8531F30F3D75D /* DetailViews.swift */; };
+		2B7E859BC349EEEA9155358F /* ImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFE0A03EA3E28EC9D71E769D /* ImageCache.swift */; };
+		4D545162F080AEFC632177C5 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3F03192F0C1B76C624382FD /* Keychain.swift */; };
+		D1D2DD600677832451AF2293 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D0A9F282F7814C50F2BDC3A /* LoginView.swift */; };
+		7FCA99F642FA2B3B5E5281AC /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = C22586ABB49CABC9DB8DB398 /* Models.swift */; };
+		0986C34471A9CB37CF463A3E /* PlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C9937343024372F7C8587E8 /* PlayerView.swift */; };
+		A65ABCF810F4BFD18B7DD3B6 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2F7E7EA388C0165C4CDF872 /* RootView.swift */; };
+		43C3A85F0FE3282985C23A7C /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC8F0E63DDDD49316709A10C /* Store.swift */; };
+		838086257F85A3779D3875E5 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDDE7558A6403A54860ADEA3 /* Theme.swift */; };
+		E352435F7E245F85116A57A1 /* TunaTvApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B311155640082ED70521183 /* TunaTvApp.swift */; };
+		F3D6A76F43A5B460B545ADEC /* XtreamAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43BE530DC5C957F168072161 /* XtreamAPI.swift */; };
+		A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A790BB479B2477E3A634A1EB /* Assets.xcassets */; };
+		BD806D331C007DEC0471CA06 /* backdrop-0.jpg in Resources */ = {isa = PBXBuildFile; fileRef = C20BD4623993B9EF6F35BDF5 /* backdrop-0.jpg */; };
+		6CD5F8E2D764E61125A4F5BB /* backdrop-1.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 74B6FED947D44F4F5EB2C6EE /* backdrop-1.jpg */; };
+		D12EFBBA67CAAA48299D1B0C /* backdrop-2.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 8BF57998695DED7AAA3DBFE7 /* backdrop-2.jpg */; };
+		34638CC9E5F8DFDC1574ECF4 /* backdrop-3.jpg in Resources */ = {isa = PBXBuildFile; fileRef = CF8523997D6678195055CC01 /* backdrop-3.jpg */; };
+/* End PBXBuildFile section */
+/* Begin PBXFileReference section */
+		83F82C1AA58C3FD034DDE5B9 /* BrowseViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseViews.swift; sourceTree = "<group>"; };
+		3836D2C4A8EB8FF22479DD8F /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		57AE78B7DBB8531F30F3D75D /* DetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailViews.swift; sourceTree = "<group>"; };
+		CFE0A03EA3E28EC9D71E769D /* ImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageCache.swift; sourceTree = "<group>"; };
+		E3F03192F0C1B76C624382FD /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
+		9D0A9F282F7814C50F2BDC3A /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		C22586ABB49CABC9DB8DB398 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		6C9937343024372F7C8587E8 /* PlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerView.swift; sourceTree = "<group>"; };
+		B2F7E7EA388C0165C4CDF872 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		FC8F0E63DDDD49316709A10C /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		BDDE7558A6403A54860ADEA3 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		2B311155640082ED70521183 /* TunaTvApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TunaTvApp.swift; sourceTree = "<group>"; };
+		43BE530DC5C957F168072161 /* XtreamAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XtreamAPI.swift; sourceTree = "<group>"; };
+		A790BB479B2477E3A634A1EB /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C20BD4623993B9EF6F35BDF5 /* backdrop-0.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = backdrop-0.jpg; sourceTree = "<group>"; };
+		74B6FED947D44F4F5EB2C6EE /* backdrop-1.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = backdrop-1.jpg; sourceTree = "<group>"; };
+		8BF57998695DED7AAA3DBFE7 /* backdrop-2.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = backdrop-2.jpg; sourceTree = "<group>"; };
+		CF8523997D6678195055CC01 /* backdrop-3.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = backdrop-3.jpg; sourceTree = "<group>"; };
+		B15A13ACECE86FF5B996CE6C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F5BF48AA40CAD7891EB709FC /* TunaTv.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TunaTv.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+/* Begin PBXFrameworksBuildPhase section */
+		424153ED3CD079DB4DB459AF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+/* Begin PBXGroup section */
+		82CF2A43A7100F086D7FCFDD /* TunaTv */ = {
+			isa = PBXGroup;
+			children = (
+				83F82C1AA58C3FD034DDE5B9 /* BrowseViews.swift */,
+				3836D2C4A8EB8FF22479DD8F /* Components.swift */,
+				57AE78B7DBB8531F30F3D75D /* DetailViews.swift */,
+				CFE0A03EA3E28EC9D71E769D /* ImageCache.swift */,
+				E3F03192F0C1B76C624382FD /* Keychain.swift */,
+				9D0A9F282F7814C50F2BDC3A /* LoginView.swift */,
+				C22586ABB49CABC9DB8DB398 /* Models.swift */,
+				6C9937343024372F7C8587E8 /* PlayerView.swift */,
+				B2F7E7EA388C0165C4CDF872 /* RootView.swift */,
+				FC8F0E63DDDD49316709A10C /* Store.swift */,
+				BDDE7558A6403A54860ADEA3 /* Theme.swift */,
+				2B311155640082ED70521183 /* TunaTvApp.swift */,
+				43BE530DC5C957F168072161 /* XtreamAPI.swift */,
+				A790BB479B2477E3A634A1EB /* Assets.xcassets */,
+				C20BD4623993B9EF6F35BDF5 /* backdrop-0.jpg */,
+				74B6FED947D44F4F5EB2C6EE /* backdrop-1.jpg */,
+				8BF57998695DED7AAA3DBFE7 /* backdrop-2.jpg */,
+				CF8523997D6678195055CC01 /* backdrop-3.jpg */,
+				B15A13ACECE86FF5B996CE6C /* Info.plist */,
+			);
+			path = TunaTv;
+			sourceTree = "<group>";
+		};
+		547D009064F7C3F13BEF3460 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F5BF48AA40CAD7891EB709FC /* TunaTv.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		518DA81DB9B99529C0C0AEBE = {
+			isa = PBXGroup;
+			children = (
+				82CF2A43A7100F086D7FCFDD /* TunaTv */,
+				547D009064F7C3F13BEF3460 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+/* Begin PBXNativeTarget section */
+		42AEFBAE01D2DFD981F7DA7D /* TunaTv */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 354589B28580510B6EC24620 /* Build configuration list for PBXNativeTarget "TunaTv" */;
+			buildPhases = (
+				7A70D71C385290AF96BF1031 /* Sources */,
+				424153ED3CD079DB4DB459AF /* Frameworks */,
+				285BB1C1430063331E9F5DD0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TunaTv;
+			productName = TunaTv;
+			productReference = F5BF48AA40CAD7891EB709FC /* TunaTv.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					42AEFBAE01D2DFD981F7DA7D = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = 1F4E3D13C2320EDA50221924 /* Build configuration list for PBXProject "TunaTv" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 518DA81DB9B99529C0C0AEBE;
+			productRefGroup = 547D009064F7C3F13BEF3460 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				42AEFBAE01D2DFD981F7DA7D /* TunaTv */,
+			);
+		};
+/* End PBXProject section */
+/* Begin PBXResourcesBuildPhase section */
+		285BB1C1430063331E9F5DD0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A6070B9CF28E71610AA267AE /* Assets.xcassets in Resources */,
+				BD806D331C007DEC0471CA06 /* backdrop-0.jpg in Resources */,
+				6CD5F8E2D764E61125A4F5BB /* backdrop-1.jpg in Resources */,
+				D12EFBBA67CAAA48299D1B0C /* backdrop-2.jpg in Resources */,
+				34638CC9E5F8DFDC1574ECF4 /* backdrop-3.jpg in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+/* Begin PBXSourcesBuildPhase section */
+		7A70D71C385290AF96BF1031 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C5D58EAE5B115D8DDC214EAA /* BrowseViews.swift in Sources */,
+				D7F1BB6D425CB05202D1EC39 /* Components.swift in Sources */,
+				434701FB0D793D883542206F /* DetailViews.swift in Sources */,
+				2B7E859BC349EEEA9155358F /* ImageCache.swift in Sources */,
+				4D545162F080AEFC632177C5 /* Keychain.swift in Sources */,
+				D1D2DD600677832451AF2293 /* LoginView.swift in Sources */,
+				7FCA99F642FA2B3B5E5281AC /* Models.swift in Sources */,
+				0986C34471A9CB37CF463A3E /* PlayerView.swift in Sources */,
+				A65ABCF810F4BFD18B7DD3B6 /* RootView.swift in Sources */,
+				43C3A85F0FE3282985C23A7C /* Store.swift in Sources */,
+				838086257F85A3779D3875E5 /* Theme.swift in Sources */,
+				E352435F7E245F85116A57A1 /* TunaTvApp.swift in Sources */,
+				F3D6A76F43A5B460B545ADEC /* XtreamAPI.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+/* Begin XCBuildConfiguration section */
+		92E165A9035A603BE73D2E62 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		E1D3BBA94590957B0374D6E9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		F22D2FFCC45240A8FF5EBE4A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TunaTv/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.abdelrahman.tunatv;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		FE4F802C632EAD717BA35062 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = "";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TunaTv/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.abdelrahman.tunatv;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+/* Begin XCConfigurationList section */
+		1F4E3D13C2320EDA50221924 /* Build configuration list for PBXProject "TunaTv" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				92E165A9035A603BE73D2E62 /* Debug */,
+				E1D3BBA94590957B0374D6E9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		354589B28580510B6EC24620 /* Build configuration list for PBXNativeTarget "TunaTv" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F22D2FFCC45240A8FF5EBE4A /* Debug */,
+				FE4F802C632EAD717BA35062 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

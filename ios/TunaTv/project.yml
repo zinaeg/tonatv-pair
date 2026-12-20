@@ -1,0 +1,25 @@
+name: TunaTv
+options:
+  bundleIdPrefix: com.abdelrahman
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  TunaTv:
+    type: application
+    platform: iOS
+    sources:
+      - path: TunaTv
+        excludes:
+          - "Info.plist"
+    info:
+      path: TunaTv/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.abdelrahman.tunatv
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""

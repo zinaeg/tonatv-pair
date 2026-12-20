@@ -1,7 +1,1 @@
-{
-  "versionCode": 18,
-  "versionName": "T6",
-  "apkUrl": "https://zinaeg.github.io/tonatv-pair/TonaTv.apk",
-  "sha256": "453f78bcd64a29c1fdab0aee0221ab4a76df12589c52f1805401e233d09161cc",
-  "notes": "T6: old Continue Watching entries backfilled with series/movie name + poster (catalog + episode index + provider lookup), episode code small under title; cinematic backdrop darker so category text stays readable; Previous/Next restored around Play/Pause in one icon-only row; Explore All buttons removed; Home first row Continue Watching (series+movies combined)."
-}
+{"apkUrl":"https://zinaeg.github.io/tonatv-pair/TonaTv.apk","notes":"T7: cache-first catalog (persistent per-tab cache, instant open, sequential background refresh with retry/backoff, never blank when saved titles exist, Continue Watching/My List always render locally); Home first row Continue Watching always visible (series+movies combined, empty state shown); Next/Previous = next/prev episode of the same series across seasons, never Continue Watching playlist, no wrap at ends.","sha256":"b591872d447f1d4a884001a8e316b2b8d9d2c8d9379e8e4dacf17469be8eef43","versionCode":19,"versionName":"T7"}

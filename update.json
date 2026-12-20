@@ -1,7 +1,7 @@
 {
-  "versionCode": 16,
-  "versionName": "T4",
+  "versionCode": 17,
+  "versionName": "T5",
   "apkUrl": "https://zinaeg.github.io/tonatv-pair/TonaTv.apk",
-  "sha256": "5d4ab11e55e594fc57b0a76dcc8550df299aea5eff6682744d2a40144b0b723f",
-  "notes": "T4: single yapappa intro (TunaTv name + bobbing Tona + yapappa ummm); player icon-only circular options under seek bar, small channel/status info far right in bar, Skip inside bar, Original quality untouched."
+  "sha256": "e708f656edbf740d079666fec5ae004c2cf6685376aec89ae5b3d6ce7356696b",
+  "notes": "T5: series/movie name as player title with S·E code small underneath (Continue Watching cards too, with series poster); all player buttons in ONE row, OK on seek bar pauses/plays; Aspect really changes the picture now (Fit/Zoom/Stretch/16:9/4:3); stays in background — instant reopen, no reload, exit only on double Back."
 }

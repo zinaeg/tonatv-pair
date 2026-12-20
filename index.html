@@ -103,6 +103,48 @@
       button:disabled { background: #5a1114; color: #c9c9c9; cursor: default; }
       #retryBtn { background: #262626; border: 1px solid #444; font-size: 16px; }
       #retryBtn:active { background: #333; }
+      .controls { display: flex; gap: 12px; margin: 0 0 20px; }
+      .controls button {
+        flex: 1;
+        min-height: 52px;
+        margin: 0;
+        font-size: 16px;
+        background: #262626;
+        border: 1px solid #444;
+      }
+      .controls button:active:not(:disabled) { background: #333; }
+      .controls button:disabled { background: #1a1a1a; color: #777; }
+      #stopBtn { border-color: #7a1218; }
+      .results { display: block; margin: 0; padding: 0; list-style: none; }
+      .results li { margin: 0 0 10px; }
+      .resultBtn {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 58px;
+        margin: 0;
+        padding: 13px 15px;
+        font-size: 16px;
+        font-weight: 600;
+        text-align: left;
+        background: #1c1c1c;
+        border: 1px solid #333;
+      }
+      .resultBtn:active:not(:disabled) { background: #2a2a2a; }
+      .resultBtn:disabled { background: #161616; color: #888; }
+      .resultName { flex: 1; overflow-wrap: anywhere; }
+      .resultType {
+        flex: 0 0 auto;
+        padding: 4px 9px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
+        color: #ffb3b8;
+        background: #331014;
+        border-radius: 999px;
+      }
+      .resultsHint { margin: 4px 0 0; font-size: 15px; line-height: 1.45; color: #9a9a9a; }
       [hidden] { display: none !important; }
       .security {
         margin: 26px 0 0;
@@ -117,7 +159,7 @@
   <body>
     <main>
       <h1><span class="brand">TonaTv</span> 🐱</h1>
-      <p class="subtitle">Type here, it appears on your TV instantly.</p>
+      <p class="subtitle" id="subtitle">Type here, it appears on your TV instantly.</p>
 
       <div class="status" id="status" data-state="connecting" role="status" aria-live="polite">
         <span class="dot" aria-hidden="true"></span>
@@ -155,6 +197,21 @@
           </div>
         </div>
 
+        <div id="connectFields" hidden>
+          <div class="field">
+            <label for="cq">Search your TV</label>
+            <input id="cq" name="cq" type="search" placeholder="Channel, movie or series…"
+                   autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+                   enterkeyhint="search" autofocus />
+          </div>
+          <div class="controls">
+            <button type="button" id="backBtn" disabled>⬅ Back</button>
+            <button type="button" id="stopBtn" disabled>⏹ Stop</button>
+          </div>
+          <ul class="results" id="resultsList" aria-live="polite"></ul>
+          <p class="resultsHint" id="resultsHint">Start typing — results from your TV appear here. Tap one to play it on the TV.</p>
+        </div>
+
         <button type="submit" id="sendBtn" disabled>Send to TV 📺</button>
         <button type="button" id="retryBtn" hidden>Retry</button>
       </form>
@@ -182,11 +239,18 @@
         var retryBtn = document.getElementById('retryBtn');
         var loginFields = document.getElementById('loginFields');
         var searchFields = document.getElementById('searchFields');
+        var connectFields = document.getElementById('connectFields');
+        var subtitle = document.getElementById('subtitle');
+        var backBtn = document.getElementById('backBtn');
+        var stopBtn = document.getElementById('stopBtn');
+        var resultsList = document.getElementById('resultsList');
+        var resultsHint = document.getElementById('resultsHint');
         var inputs = {
           server: document.getElementById('server'),
           user: document.getElementById('user'),
           pass: document.getElementById('pass'),
-          q: document.getElementById('q')
+          q: document.getElementById('q'),
+          cq: document.getElementById('cq')
         };
 
         function setStatus(state, text) {
@@ -225,7 +289,7 @@
         var valid =
           /^[0-9a-fA-F]{32}$/.test(pairId) &&
           keyBytes !== null && keyBytes.length === 32 &&
-          (mode === 'login' || mode === 'search') &&
+          (mode === 'login' || mode === 'search' || mode === 'connect') &&
           !!(window.crypto && window.crypto.subtle);
 
         if (!valid) {
@@ -243,6 +307,11 @@
 
         if (mode === 'login') {
           loginFields.hidden = false;
+        } else if (mode === 'connect') {
+          connectFields.hidden = false;
+          sendBtn.hidden = true; // live mode: typing/tapping sends, no Send step
+          subtitle.textContent = 'Search here, tap a result, it plays on your TV.';
+          inputs.cq.focus();
         } else {
           searchFields.hidden = false;
           inputs.q.focus();
@@ -491,6 +560,12 @@
 
         function refreshSendButton() {
           sendBtn.disabled = !(connected && !sending && !waitingAck && !done);
+          if (mode === 'connect') {
+            backBtn.disabled = !connected;
+            stopBtn.disabled = !connected;
+            var btns = resultsList.querySelectorAll('.resultBtn');
+            for (var i = 0; i < btns.length; i++) btns[i].disabled = !connected;
+          }
         }
 
         function startPing() {
@@ -596,8 +671,14 @@
           }).then(function () {
             connecting = false;
             connected = true;
-            if (!waitingAck && !done) setStatus('connected', 'Connected — type and tap Send');
+            if (!waitingAck && !done) {
+              setStatus('connected', mode === 'connect'
+                ? 'Connected — search and tap to play on your TV'
+                : 'Connected — type and tap Send');
+            }
             refreshSendButton();
+            // Typed before connecting (or reconnected): run the search now.
+            if (mode === 'connect' && inputs.cq.value.trim()) sendConnectSearch();
           }).catch(function () {
             connecting = false;
             connected = false;
@@ -628,7 +709,17 @@
 
         function onTvMessage(payloadText) {
           decryptToJson(payloadText).then(function (msg) {
-            if (msg && msg.type === 'ack' && !done) {
+            if (!msg) return;
+            if (mode === 'connect') {
+              // Persistent session: results render in place, ack only
+              // confirms a control command — never ends the session.
+              if (msg.type === 'results') renderResults(msg.items);
+              else if (msg.type === 'ack' && lastConnectCmd && lastConnectCmd !== 'search') {
+                setStatus('connected', '✅ Done on your TV — keep searching or tap Stop/Back.');
+              }
+              return;
+            }
+            if (msg.type === 'ack' && !done) {
               done = true;
               waitingAck = false;
               sending = false;
@@ -651,6 +742,97 @@
           }).catch(function () { /* not for us / undecryptable: ignore */ });
         }
 
+        /* ---------- Connect mode (m=connect): search + play + controls ---------- */
+
+        var SEARCH_DEBOUNCE_MS = 350;
+        var searchDebounceTimer = null;
+        var lastConnectCmd = '';
+
+        function sendConnectCommand(fields, statusText) {
+          if (!connected) {
+            setStatus('connecting', 'Connecting…');
+            if (!connecting) connectCycle();
+            return;
+          }
+          lastConnectCmd = fields.cmd;
+          if (statusText) setStatus('sending', statusText);
+          publishEncrypted({ type: 'submit', fields: fields }).catch(function () {
+            if (connected) setStatus('connected', 'Could not send. Try again.');
+            else {
+              setStatus('connecting', 'Connecting…');
+              if (!connecting) connectCycle();
+            }
+          });
+        }
+
+        function sendConnectSearch() {
+          var query = inputs.cq.value.trim();
+          if (!query) {
+            resultsList.textContent = '';
+            resultsHint.hidden = false;
+            resultsHint.textContent = 'Start typing — results from your TV appear here. Tap one to play it on the TV.';
+            return;
+          }
+          sendConnectCommand({ cmd: 'search', q: query }, 'Searching your TV…');
+        }
+
+        function renderResults(items) {
+          resultsList.textContent = '';
+          var list = Array.isArray(items) ? items.slice(0, 50) : [];
+          var shown = 0;
+          list.forEach(function (item) {
+            if (!item || typeof item.name !== 'string' || !item.name) return;
+            if (typeof item.id !== 'string' && typeof item.id !== 'number') return;
+            var type = typeof item.type === 'string' ? item.type : '';
+            var li = document.createElement('li');
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'resultBtn';
+            btn.disabled = !connected;
+            var nameEl = document.createElement('span');
+            nameEl.className = 'resultName';
+            nameEl.textContent = item.name; // textContent only: TV data is never HTML
+            btn.appendChild(nameEl);
+            if (type) {
+              var typeEl = document.createElement('span');
+              typeEl.className = 'resultType';
+              typeEl.textContent = type;
+              btn.appendChild(typeEl);
+            }
+            btn.addEventListener('click', function () {
+              sendConnectCommand(
+                { cmd: 'play', type: type, id: item.id, name: item.name },
+                '▶ Playing “' + item.name + '” on your TV…'
+              );
+            });
+            li.appendChild(btn);
+            resultsList.appendChild(li);
+            shown++;
+          });
+          if (shown) {
+            resultsHint.hidden = true;
+            setStatus('connected', shown + (shown === 1 ? ' result' : ' results') + ' — tap one to play on your TV.');
+          } else {
+            resultsHint.hidden = false;
+            resultsHint.textContent = 'No results on your TV for that search.';
+            setStatus('connected', 'No results — try another search.');
+          }
+        }
+
+        if (mode === 'connect') {
+          inputs.cq.addEventListener('input', function () {
+            clearTimeout(searchDebounceTimer);
+            if (!inputs.cq.value.trim()) { sendConnectSearch(); return; }
+            searchDebounceTimer = setTimeout(sendConnectSearch, SEARCH_DEBOUNCE_MS);
+          });
+          stopBtn.addEventListener('click', function () {
+            sendConnectCommand({ cmd: 'stop' }, '⏹ Stopping playback on your TV…');
+          });
+          backBtn.addEventListener('click', function () {
+            sendConnectCommand({ cmd: 'back' }, '⬅ Going back on your TV…');
+          });
+        }
+
         /* ---------- Send ---------- */
 
         function collectFields() {
@@ -666,6 +848,11 @@
 
         form.addEventListener('submit', function (e) {
           e.preventDefault();
+          if (mode === 'connect') { // Enter in the search box: search now
+            clearTimeout(searchDebounceTimer);
+            sendConnectSearch();
+            return;
+          }
           if (!connected || sending || waitingAck || done) return;
 
           var fields = collectFields();

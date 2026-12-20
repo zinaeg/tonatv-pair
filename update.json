@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "3.3",
+  "versionCode": 13,
+  "versionName": "T1",
   "apkUrl": "https://zinaeg.github.io/tonatv-pair/TonaTv.apk",
-  "sha256": "d5523f59230a9733618cde0170ece113bbdb84b94aa10a1ee9f6e930cf4a1ba9",
-  "notes": "TV proportions, red focus, no profiles, cinematic dark, player remote + Skip countdown fixes."
+  "sha256": "1adfc2f8c0f092ce47767ecf919ec38809917c45671d656d7839620e4b719531",
+  "notes": "T1: clean rail, Continue Watching replaces Recently Added, Movies grid fix, player style 9 with Restart (PiP/Last/External removed), seek-bar scrubbing, Fit/Zoom/Stretch, Picture Enhanced HD, favorite in place, Fredoka headings, Skip Intro inside bar, Update button with yapappa sound, rotating cinematic backdrop, sort chooser, clean posters."
 }

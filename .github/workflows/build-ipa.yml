@@ -1,0 +1,68 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/build-ipa.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Decode binary assets
+        run: bash ios/decode-assets.sh
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios/TunaTv
+        run: |
+          cp TunaTv/Info.plist /tmp/Info.plist.bak
+          xcodegen generate
+          cp /tmp/Info.plist.bak TunaTv/Info.plist
+
+      - name: Build (unsigned)
+        working-directory: ios/TunaTv
+        run: |
+          xcodebuild build \
+            -project TunaTv.xcodeproj \
+            -scheme TunaTv \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package IPA
+        working-directory: ios/TunaTv
+        run: |
+          APP=$(find build -name "TunaTv.app" -path "*Release-iphoneos*" | head -1)
+          echo "App bundle: $APP"
+          test -n "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry TunaTv-unsigned.ipa Payload
+          ls -lh TunaTv-unsigned.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TunaTv-unsigned-ipa
+          path: ios/TunaTv/TunaTv-unsigned.ipa
+
+      - name: Publish IPA to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete ios-latest --yes --cleanup-tag || true
+          gh release create ios-latest ios/TunaTv/TunaTv-unsigned.ipa \
+            --title "TunaTv iOS (unsigned IPA)" \
+            --notes "Unsigned IPA. Install with Sideloadly or AltStore using your own Apple ID (free Apple ID = re-sign every 7 days). Player for your own subscription only; no channels bundled."

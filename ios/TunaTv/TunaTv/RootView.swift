@@ -286,9 +286,11 @@ struct SettingsView: View {
                     Section {
                         HStack(spacing: 10) {
                             Image("Logo").resizable().scaledToFit().frame(width: 40, height: 40)
-                            Text("TunaTv 1.0\n\(L10n.t("Player for your own subscription. No channels are bundled.",
-                                                       "مشغّل لاشتراكك الخاص. لا توجد قنوات مدمجة."))")
-                                .font(.caption)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("TunaTv 1.0")
+                                Text(L10n.t("Player for your own subscription. No channels are bundled.", "مشغل لاشتراكك الخاص. لا توجد قنوات مدمجة."))
+                            }
+                            .font(.caption)
                                 .foregroundStyle(Theme.textSecondary)
                         }
                     }

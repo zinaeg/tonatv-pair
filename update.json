@@ -1,7 +1,7 @@
 {
-  "versionCode": 17,
-  "versionName": "T5",
+  "versionCode": 18,
+  "versionName": "T6",
   "apkUrl": "https://zinaeg.github.io/tonatv-pair/TonaTv.apk",
-  "sha256": "e708f656edbf740d079666fec5ae004c2cf6685376aec89ae5b3d6ce7356696b",
-  "notes": "T5: series/movie name as player title with S·E code small underneath (Continue Watching cards too, with series poster); all player buttons in ONE row, OK on seek bar pauses/plays; Aspect really changes the picture now (Fit/Zoom/Stretch/16:9/4:3); stays in background — instant reopen, no reload, exit only on double Back."
+  "sha256": "453f78bcd64a29c1fdab0aee0221ab4a76df12589c52f1805401e233d09161cc",
+  "notes": "T6: old Continue Watching entries backfilled with series/movie name + poster (catalog + episode index + provider lookup), episode code small under title; cinematic backdrop darker so category text stays readable; Previous/Next restored around Play/Pause in one icon-only row; Explore All buttons removed; Home first row Continue Watching (series+movies combined)."
 }

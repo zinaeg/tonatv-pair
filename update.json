@@ -1,7 +1,7 @@
 {
-  "versionCode": 14,
-  "versionName": "T2",
+  "versionCode": 15,
+  "versionName": "T3",
   "apkUrl": "https://zinaeg.github.io/tonatv-pair/TonaTv.apk",
-  "sha256": "d01c06d4709feca1afa69527f9503c68e357eb6488ebaa024826f93ba2d2ea99",
-  "notes": "T2: light smooth movement, category focus to first title, TV (HDMI1)+YouTube+Phone Connect rail, grouped compact Settings with more options, yapappa intro, PRODUCTION rounded font everywhere, gentler seek scrub, visible rotating cinematic backdrop, smaller sort button, player style G side rail with Skip inside bar."
+  "sha256": "cee218c749eb302f5e267cf6abd4355658454c1fadcc98307604d75ee2d085a7",
+  "notes": "T3: renamed TunaTv; fixed TV (HDMI1 Xiaomi route), YouTube and Phone Connect rail buttons; player style B minimal luxury with options under seek bar and Skip inside bar; Picture Original only, no quality processing."
 }

@@ -106,18 +106,57 @@ function loginError(msg) {
   e.textContent = msg; e.classList.toggle('hidden', !msg);
 }
 function cleanServer(raw) {
-  let s = String(raw || '').trim().replace(/\/+$/, '');
-  if (s && !/^https?:\/\//i.test(s)) s = 'http://' + s;
-  // strip a pasted player_api.php / get.php tail
-  s = s.replace(/\/(player_api|get)\.php.*$/i, '');
-  return s;
+  let s = String(raw || '').replace(/\s+/g, '');
+  if (!s) return '';
+  // strip a pasted player_api.php / get.php tail (with any query string)
+  s = s.replace(/\/(player_api|get)\.php(\?.*)?$/i, '');
+  // repair scheme: "http:/host", "http:host", "//host" -> "http://host"
+  const scheme = s.match(/^(https?):\/*(.*)$/i);
+  if (scheme) s = scheme[1].toLowerCase() + '://' + scheme[2];
+  else if (s.startsWith('//')) s = 'http:' + s;
+  else s = 'http://' + s;
+  try {
+    const u = new URL(s);
+    if (!u.hostname) return '';
+    const path = u.pathname.replace(/\/+$/, '');
+    return u.protocol + '//' + u.host + path;
+  } catch (_) {
+    return '';
+  }
+}
+function friendlyNetError(err) {
+  const m = String((err && err.message) || err || '');
+  if (/ERR_NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN|getaddrinfo/i.test(m)) {
+    return 'مش لاقي السيرفر — راجع عنوان السيرفر حرف حرف زي ما هو في التلفزيون، واتأكد إن النت شغال.';
+  }
+  if (/timeout|ETIMEDOUT|ERR_TIMED_OUT/i.test(m)) {
+    return 'السيرفر بياخد وقت طويل ومش بيرد — جرّب تاني كمان شوية، واتأكد من النت.';
+  }
+  if (/ECONNREFUSED|ERR_CONNECTION_REFUSED/i.test(m)) {
+    return 'السيرفر رفض الاتصال — راجع العنوان والبورت، أو السيرفر واقع دلوقتي.';
+  }
+  if (/HTTP (401|403)/.test(m)) {
+    return 'السيرفر رفض الدخول — راجع اليوزرنيم والباسورد.';
+  }
+  if (/bad-url/.test(m)) {
+    return 'عنوان السيرفر شكله غلط — اكتبه زي http://example.com:2095';
+  }
+  return m;
 }
 async function xtreamLogin(server, user, pass) {
   S.mode = 'xtream'; S.server = cleanServer(server); S.user = user.trim(); S.pass = pass;
-  const data = await fetchJson(api(''));
+  if (!S.server) {
+    throw new Error('عنوان السيرفر شكله غلط — اكتبه زي http://example.com:2095');
+  }
+  let data;
+  try {
+    data = await fetchJson(api(''));
+  } catch (err) {
+    throw new Error(friendlyNetError(err));
+  }
   const info = data && data.user_info;
   if (!info || String(info.auth) !== '1') {
-    throw new Error('Login rejected by the server. Check server, username and password.');
+    throw new Error('السيرفر رفض الدخول — راجع اليوزرنيم والباسورد، أو الاشتراك منتهي.');
   }
   store.set('login', { mode: 'xtream', server: S.server, user: S.user, pass: S.pass });
   return info;
@@ -806,10 +845,18 @@ $('content').addEventListener('scroll', (e) => {
   }
 });
 
-// Mascot: hijab Ramadan Tuna, always (user: "خلي تونة محجبة ظاهرة
-// دلوقتي على طول") — no seasonal switching.
+// Mascot: hijab Ramadan Tuna only during Ramadan; classic Tuna otherwise
+// (user explicitly does NOT want the hijab outfit as the default).
 (function seasonalCat() {
-  const img = '../assets/tuna-ramadan.png';
+  const now = new Date();
+  const ramadanWindows = [
+    ['2026-02-18', '2026-03-19'],
+    ['2027-02-08', '2027-03-08'],
+    ['2028-01-28', '2028-02-25']
+  ];
+  const inRamadan = ramadanWindows.some(([a, b]) =>
+    now >= new Date(a + 'T00:00:00') && now <= new Date(b + 'T23:59:59'));
+  const img = inRamadan ? '../assets/tuna-ramadan.png' : '../assets/tuna.png';
   $('loginCat').src = img;
   $('railCat').src = img;
 })();

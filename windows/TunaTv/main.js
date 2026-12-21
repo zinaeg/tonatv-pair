@@ -6,7 +6,7 @@
 const { app, BrowserWindow, ipcMain, shell, net, session } = require('electron');
 const path = require('path');
 
-const VERSION = '2.6';
+const VERSION = '2.7';
 
 let mainWindow = null;
 

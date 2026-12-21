@@ -98,7 +98,7 @@ function toggleFav(item) {
 
 // ---------- login ----------
 function show(viewId) {
-  ['loginView', 'appView', 'detailView', 'playerView'].forEach(v =>
+  ['loginView', 'appView', 'detailView', 'playerView', 'settingsView'].forEach(v =>
     $(v).classList.toggle('hidden', v !== viewId));
 }
 function loginError(msg) {
@@ -599,7 +599,7 @@ function play(ctx) {
   const url = ctx.url || '';
   const ext = (url.split('?')[0].match(/\.([a-z0-9]+)$/i) || [])[1] || '';
   const lower = ext.toLowerCase();
-  if (['mkv', 'avi', 'wmv', 'flv', 'ts', 'm2ts'].includes(lower)) {
+  if (['mkv', 'avi', 'wmv', 'flv', 'ts', 'm2ts'].includes(lower) && SETTINGS.mpvPref !== 'internal') {
     playInMpv(ctx, url);
     return;
   }
@@ -720,6 +720,7 @@ video.addEventListener('timeupdate', () => {
   }
   // Skip Intro: visible early in non-live playback (first 3 minutes)
   const ctx = S.playCtx;
+  $('skipIntro').textContent = 'Skip Intro ⏭ +' + (SETTINGS.skipSecs || 85) + 's';
   $('skipIntro').classList.toggle('hidden', !(ctx && !ctx.live && t > 2 && t < 180));
   if (Date.now() - lastSave > 5000) { lastSave = Date.now(); savePosition(); }
 });
@@ -746,7 +747,8 @@ $('btnPrevEp').addEventListener('click', () => stepEpisode(-1));
 $('btnNextEp').addEventListener('click', () => stepEpisode(1));
 $('playerBack').addEventListener('click', exitPlayer);
 $('skipIntro').addEventListener('click', () => {
-  video.currentTime = Math.min(video.currentTime + 85, (video.duration || 0) - 1 || video.currentTime + 85);
+  const skip = SETTINGS.skipSecs || 85;
+  video.currentTime = Math.min(video.currentTime + skip, (video.duration || 0) - 1 || video.currentTime + skip);
   toast('Skipped intro ⏭');
 });
 $('seekBar').addEventListener('input', (e) => {
@@ -882,21 +884,97 @@ $('content').addEventListener('scroll', (e) => {
   }
 });
 
-// Mascot: hijab Ramadan Tuna only during Ramadan; classic Tuna otherwise
-// (user explicitly does NOT want the hijab outfit as the default).
-(function seasonalCat() {
+
+
+// ---------- settings ----------
+const SETTINGS = Object.assign(
+  { mpvPref: 'mpv', skipSecs: 85, theme: 'default', outfit: 'auto' },
+  store.get('settings', {}));
+function saveSettings() { store.set('settings', SETTINGS); }
+const THEMES = {
+  default: { label: '⭐ Default', a: '#E50914', d: '#C40818', l: '#FF4655' },
+  winter:  { label: '❄ Winter',  a: '#1E9BD7', d: '#126EA0', l: '#7FD4F2' },
+  spring:  { label: '🌸 Spring',  a: '#E7549C', d: '#BE3A7C', l: '#F5A8C6' },
+  summer:  { label: '☀ Summer',  a: '#F2762E', d: '#C45418', l: '#FFB27A' },
+  autumn:  { label: '🍂 Autumn',  a: '#C65A21', d: '#8E3B2F', l: '#E8A33D' },
+  ramadan: { label: '🌙 Ramadan', a: '#0E7C7B', d: '#0A5C5B', l: '#C9A24B' }
+};
+function applyTheme() {
+  const t = THEMES[SETTINGS.theme] || THEMES.default;
+  const r = document.documentElement.style;
+  r.setProperty('--accent', t.a); r.setProperty('--accent-dark', t.d);
+  r.setProperty('--accent-light', t.l);
+}
+const OUTFITS = {
+  auto:    { label: '🐾 Auto',    img: null },
+  classic: { label: '🐱 Classic', img: '../assets/tuna.png' },
+  ramadan: { label: '🌙 Ramadan', img: '../assets/tuna-ramadan.png' },
+  winter:  { label: '❄ Winter',  img: '../assets/tuna-winter.png' },
+  summer:  { label: '☀ Summer',  img: '../assets/tuna-summer.png' },
+  movie:   { label: '🎬 Movie',   img: '../assets/tuna-movie.png' }
+};
+function autoOutfitImg() {
   const now = new Date();
-  const ramadanWindows = [
-    ['2026-02-18', '2026-03-19'],
-    ['2027-02-08', '2027-03-08'],
-    ['2028-01-28', '2028-02-25']
-  ];
+  const ramadanWindows = [['2026-02-18','2026-03-19'],['2027-02-08','2027-03-08'],['2028-01-28','2028-02-25']];
   const inRamadan = ramadanWindows.some(([a, b]) =>
     now >= new Date(a + 'T00:00:00') && now <= new Date(b + 'T23:59:59'));
-  const img = inRamadan ? '../assets/tuna-ramadan.png' : '../assets/tuna.png';
-  $('loginCat').src = img;
-  $('railCat').src = img;
-})();
+  return inRamadan ? '../assets/tuna-ramadan.png' : '../assets/tuna.png';
+}
+function applyOutfit() {
+  const o = OUTFITS[SETTINGS.outfit] || OUTFITS.auto;
+  const img = o.img || autoOutfitImg();
+  $('loginCat').src = img; $('railCat').src = img;
+}
+function chipRow(el, options, current, onPick) {
+  el.innerHTML = '';
+  Object.keys(options).forEach((k) => {
+    const b = document.createElement('button');
+    b.className = 'chipBtn' + (k === current ? ' active' : '');
+    b.textContent = options[k].label;
+    b.addEventListener('click', () => { onPick(k); });
+    el.appendChild(b);
+  });
+}
+function maskUser(u) {
+  u = String(u || '');
+  return u.length <= 2 ? (u ? '••' : '—') : u.slice(0, 2) + '•••' + u.slice(-1);
+}
+function openSettings() {
+  let host = '—';
+  try { host = S.server ? new URL(S.server).host : (S.mode === 'm3u' ? 'M3U playlist' : '—'); } catch (_) {}
+  $('setServer').textContent = host;
+  $('setUser').textContent = S.mode === 'm3u' ? '—' : maskUser(S.user);
+  $('setMpvPref').value = SETTINGS.mpvPref;
+  $('setSkipSecs').value = SETTINGS.skipSecs;
+  chipRow($('setThemes'), THEMES, SETTINGS.theme, (k) => {
+    SETTINGS.theme = k; saveSettings(); applyTheme(); openSettings();
+  });
+  chipRow($('setOutfits'), OUTFITS, SETTINGS.outfit, (k) => {
+    SETTINGS.outfit = k; saveSettings(); applyOutfit(); openSettings();
+  });
+  show('settingsView');
+}
+$('btnSettings').addEventListener('click', openSettings);
+$('settingsBack').addEventListener('click', () => show('appView'));
+$('setMpvPref').addEventListener('change', (e) => {
+  SETTINGS.mpvPref = e.target.value; saveSettings(); toast('Saved / اتحفظ');
+});
+$('setSkipSecs').addEventListener('change', (e) => {
+  SETTINGS.skipSecs = Math.min(300, Math.max(5, parseInt(e.target.value, 10) || 85));
+  e.target.value = SETTINGS.skipSecs; saveSettings(); toast('Saved / اتحفظ');
+});
+$('setRefresh').addEventListener('click', () => { show('appView'); $('btnRefresh').click(); });
+$('setLogout').addEventListener('click', () => $('btnLogout').click());
+$('setClearPos').addEventListener('click', () => {
+  if (!confirm('Clear Continue Watching positions? / نمسح كمّل مشاهدة؟')) return;
+  S.positions = {}; store.set('positions', {}); toast('Cleared / اتمسح');
+});
+$('setClearFav').addEventListener('click', () => {
+  if (!confirm('Clear all favorites? / نمسح المفضلة كلها؟')) return;
+  S.favorites = []; store.set('favorites', []); toast('Cleared / اتمسح');
+});
+applyTheme();
+applyOutfit();
 
 // ---------- boot: restore saved login ----------
 (async function boot() {

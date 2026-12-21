@@ -61,6 +61,7 @@
     <div class="topActions">
       <input id="searchInput" type="text" placeholder="🔎 Search… / ابحث">
       <button id="btnRefresh" title="Refresh catalog">↻</button>
+      <button id="btnSettings" title="Settings / الإعدادات">⚙</button>
       <button id="btnLogout" title="Logout">⏻</button>
     </div>
   </header>
@@ -87,6 +88,47 @@
 </section>
 
 <!-- DETAIL -->
+
+<section id="settingsView" class="view hidden">
+  <div class="settingsWrap glass">
+    <button id="settingsBack" class="backBtn">← Back / رجوع</button>
+    <h2>⚙ Settings / الإعدادات</h2>
+
+    <h3>👤 Account / الحساب</h3>
+    <div class="setRow"><span>Server / السيرفر</span><b id="setServer">—</b></div>
+    <div class="setRow"><span>Username / اليوزر</span><b id="setUser">—</b></div>
+    <div class="setRow"><span>Catalog / الكتالوج</span>
+      <button id="setRefresh" class="ghostBtn">↻ Refresh / تحديث</button></div>
+    <div class="setRow"><span>Session / الجلسة</span>
+      <button id="setLogout" class="ghostBtn danger">⏻ Logout / خروج</button></div>
+
+    <h3>▶ Player / المشغل</h3>
+    <div class="setRow"><span>MKV/AVI playback / تشغيل MKV</span>
+      <select id="setMpvPref">
+        <option value="mpv">Bundled mpv (recommended)</option>
+        <option value="internal">Internal player first</option>
+      </select></div>
+    <div class="setRow"><span>Skip Intro seconds / ثواني تخطي الانترو</span>
+      <input id="setSkipSecs" type="number" min="5" max="300" step="5"></div>
+
+    <h3>🎨 Appearance / الشكل</h3>
+    <div class="setRow"><span>Theme / الثيم</span><div id="setThemes" class="chipRow"></div></div>
+    <div class="setRow"><span>Tuna outfit / لبس تونة</span><div id="setOutfits" class="chipRow"></div></div>
+
+    <h3>🗄 Data / البيانات</h3>
+    <div class="setRow"><span>Continue Watching / كمّل مشاهدة</span>
+      <button id="setClearPos" class="ghostBtn danger">Clear / مسح</button></div>
+    <div class="setRow"><span>Favorites / المفضلة</span>
+      <button id="setClearFav" class="ghostBtn danger">Clear / مسح</button></div>
+
+    <h3>ℹ About / عن التطبيق</h3>
+    <p class="meta">TunaTv 2.7 for Windows — player for your own subscription only.
+    MKV/AVI play in the bundled mpv player. Subtitles, TV sync, match alerts
+    and the full outfit wardrobe are on the TV app for now.
+    بياناتك على جهازك بس، ومفيش قنوات جوه التطبيق.</p>
+  </div>
+</section>
+
 <section id="detailView" class="view hidden">
   <div class="detailCard glass">
     <button id="detailBack" class="backBtn">← Back</button>

@@ -247,3 +247,19 @@ input{font-family:inherit}
   #searchInput{width:150px}
   .detailTop{flex-direction:column}
 }
+
+/* ---------- Settings ---------- */
+.settingsWrap{max-width:760px;margin:28px auto;padding:26px 30px;border-radius:18px;
+  max-height:calc(100vh - 56px);overflow-y:auto}
+.settingsWrap h2{margin:10px 0 4px}
+.settingsWrap h3{margin:26px 0 8px;color:var(--accent-light)}
+.setRow{display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:11px 0;border-bottom:1px solid var(--border)}
+.setRow select,.setRow input{background:var(--surface2);color:var(--text);
+  border:1px solid var(--border);border-radius:9px;padding:8px 10px;font-family:inherit}
+.setRow input[type=number]{width:90px}
+.ghostBtn.danger{color:#ff8a8a}
+.chipRow{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.chipBtn{border:1px solid var(--border);background:var(--surface2);border-radius:999px;
+  padding:7px 14px;font-weight:600}
+.chipBtn.active{background:var(--accent);border-color:var(--accent);color:#fff}

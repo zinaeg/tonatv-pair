@@ -1,0 +1,61 @@
+name: Build TunaTv Windows
+
+# Builds the portable Windows .exe and publishes it to the
+# "windows-latest" GitHub Release in this repo (zinaeg/tonatv-pair).
+# The Electron project lives in windows/TunaTv/ in the repo.
+# If the project is placed in a different folder, adjust working-directory.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'windows/**'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows/TunaTv
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Decode binary assets (base64 parts)
+        # Icon + outfit PNGs are stored as chunked base64 in
+        # assets-b64-parts/ (the publishing connector is text-only);
+        # this reconstructs assets/ and verifies sha256 checksums.
+        run: node decode-assets.js
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build portable exe (electron-builder)
+        run: npx electron-builder --win portable --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: List build output
+        run: dir dist
+
+      - name: Publish to GitHub Release (windows-latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          name: TunaTv Windows (latest)
+          body: |
+            TunaTv for Windows — portable .exe, no installation needed.
+            نسخة ويندوز محمولة — نزّل الملف وشغّله على طول من غير تثبيت.
+            Note: the exe is unsigned, so Windows SmartScreen may warn on
+            first run — click "More info" then "Run anyway".
+          files: windows/TunaTv/dist/*.exe
+          fail_on_unmatched_files: true

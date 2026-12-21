@@ -48,6 +48,15 @@ subscription provides.
 - **MKV / AVI** files usually **will not play**: the Chromium engine inside
   the app does not support them. The app shows a clear error if that happens.
   Use an MP4/HLS copy of the title, or the TV app. Live (HLS) and MP4 work.
+- **In-app updates (2.8+):** on startup (delayed) and from Settings →
+  "Check for updates", the app reads the public manifest
+  `windows-version.json` on the pairing site. If a newer version exists, a
+  side-card dialog offers «حدّث دلوقتي»; the new portable exe downloads with
+  progress, replaces the running exe file in place, and relaunches — login
+  and settings (in userData) are kept. No manual re-download needed.
+  Release flow for future versions: bump version in package.json / main.js /
+  preload.js / index.html, push (CI republishes the exe), then update
+  `windows-version.json` in the repo root with the new version + notes.
 - Auto Arabic subtitles, TV sync, and match alerts are TV-app features for now;
   this Windows build covers the full core.
 - Picture quality is passed through untouched, exactly as your server sends it.
@@ -75,4 +84,4 @@ with `nodeIntegration` off and `contextIsolation` on, while `webSecurity` is
 disabled so http streams play and cross-origin media is not blocked. External
 links open in the system browser; navigation away from the local UI is blocked.
 
-النسخة: **2.7** (نفس رقم نسخة التلفزيون الحالية).
+النسخة: **2.8**.

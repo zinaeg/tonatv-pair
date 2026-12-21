@@ -229,6 +229,7 @@ struct HomeView: View {
 struct SettingsView: View {
     @EnvironmentObject var store: Store
     @State private var showLogoutConfirm = false
+    @State private var updateInfo: (version: String, url: URL)? = nil
 
     var body: some View {
         NavigationStack {
@@ -279,6 +280,15 @@ struct SettingsView: View {
                         }
                     }
 
+                    if let updateInfo {
+                        Section(L10n.t("Update available", "فيه تحديث جديد")) {
+                            Text(L10n.t("TunaTv \(updateInfo.version) is out. iOS does not allow sideloaded apps to update themselves, so download the new IPA and install it with Sideloadly like the first time — your login stays.",
+                                        "نسخة TunaTv \(updateInfo.version) نزلت. الآيفون مش بيسمح للتطبيقات المثبتة من بره تحدّث نفسها، فنزّل الـIPA الجديد وثبّته بـSideloadly زي أول مرة — بيانات دخولك هتفضل."))
+                                .font(.caption)
+                            Link(L10n.t("Download update", "نزّل التحديث"), destination: updateInfo.url)
+                        }
+                    }
+
                     Section {
                         Button(L10n.logout, role: .destructive) { showLogoutConfirm = true }
                     }
@@ -298,10 +308,37 @@ struct SettingsView: View {
                 .scrollContentBackground(.hidden)
             }
             .navigationTitle(L10n.settings)
+            .task { await checkForUpdate() }
             .confirmationDialog(L10n.logout, isPresented: $showLogoutConfirm) {
                 Button(L10n.logout, role: .destructive) { store.logout() }
                 Button(L10n.t("Cancel", "إلغاء"), role: .cancel) {}
             }
+        }
+    }
+}
+
+
+// MARK: - Update notice (iOS cannot self-update sideloaded apps)
+
+extension SettingsView {
+    func checkForUpdate() async {
+        // Public manifest next to the Windows one; contains only
+        // {version, url, notes}. Apple does not let an unsigned/sideloaded
+        // app replace itself, so the most we can do is notify + link.
+        guard let manifestURL = URL(string: "https://zinaeg.github.io/tonatv-pair/ios-version.json") else { return }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: manifestURL)
+            guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let version = obj["version"] as? String,
+                  let urlString = obj["url"] as? String,
+                  let url = URL(string: urlString),
+                  url.scheme == "https", url.host == "github.com" else { return }
+            let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+            if version.compare(current, options: .numeric) == .orderedDescending {
+                updateInfo = (version, url)
+            }
+        } catch {
+            // Silent: update check must never bother the user.
         }
     }
 }

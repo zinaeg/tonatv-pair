@@ -40,7 +40,7 @@
     </form>
     <p id="loginError" class="errorText hidden"></p>
     <p class="loginNote">🔒 Your login is stored only on this PC. TunaTv has no channels of its own — it plays your subscription only.</p>
-    <p class="versionLabel">TunaTv 2.7 · Windows</p>
+    <p class="versionLabel">TunaTv 2.8 · Windows</p>
   </div>
 </section>
 
@@ -62,7 +62,7 @@
     <div class="sideDivider"></div>
     <div id="catList"></div>
     <button id="btnLogout" class="mainTab logoutTab">⏻ Logout</button>
-    <p class="versionLabel side">TunaTv 2.7</p>
+    <p class="versionLabel side">TunaTv 2.8</p>
   </aside>
   <div id="mainCol">
     <header id="topbar">
@@ -123,10 +123,12 @@
       <button id="setClearFav" class="ghostBtn danger">Clear / مسح</button></div>
 
     <h3>ℹ About / عن التطبيق</h3>
-    <p class="meta">TunaTv 2.7 for Windows — player for your own subscription only.
+    <p class="meta">TunaTv 2.8 for Windows — player for your own subscription only.
     MKV/AVI play in the bundled mpv player. Subtitles, TV sync, match alerts
     and the full outfit wardrobe are on the TV app for now.
     بياناتك على جهازك بس، ومفيش قنوات جوه التطبيق.</p>
+    <div class="setRow"><span id="updateStatus">Updates / التحديثات: —</span>
+      <button id="setCheckUpdate" class="ghostBtn">⬇ Check for updates / دوّر على تحديث</button></div>
   </div>
 </section>
 
@@ -177,6 +179,26 @@
     <button id="btnFullscreen">⛶</button>
   </div>
 </section>
+
+<div id="updateOverlay" class="hidden">
+  <div class="updateCard" dir="rtl">
+    <div class="updateSide"><span class="updateIcon">⬇</span></div>
+    <div class="updateBody">
+      <h3>تحديث جديد وصل</h3>
+      <p id="updateText" class="meta"></p>
+      <div id="updateProgressWrap" class="hidden">
+        <div class="updateBar"><div id="updateBarFill"></div></div>
+        <p id="updateProgressText" class="meta">بينزّل التحديث… 0%</p>
+      </div>
+      <p id="updateError" class="meta hidden"></p>
+      <div class="updateActions">
+        <button id="updateNow" class="primaryBtn">حدّث دلوقتي</button>
+        <button id="updateLater" class="ghostBtn">بعدين</button>
+        <button id="updateManual" class="ghostBtn hidden">نزّل يدوي</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div id="toast" class="hidden"></div>
 

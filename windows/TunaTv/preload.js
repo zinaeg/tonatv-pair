@@ -7,5 +7,8 @@ contextBridge.exposeInMainWorld('tunaBridge', {
   fetchText: (url) => ipcRenderer.invoke('net-fetch', url),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   playExternal: (opts) => ipcRenderer.invoke('play-external', opts),
-  version: '2.7'
+  checkUpdate: () => ipcRenderer.invoke('check-update'),
+  applyUpdate: () => ipcRenderer.invoke('apply-update'),
+  onUpdateProgress: (cb) => ipcRenderer.on('update-progress', (_e, d) => cb(d)),
+  version: '2.8'
 });

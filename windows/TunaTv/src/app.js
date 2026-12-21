@@ -1011,6 +1011,72 @@ $('setClearFav').addEventListener('click', () => {
 applyTheme();
 applyOutfit();
 
+// ---------- in-app updates ----------
+let lastUpdateInfo = null;
+function setUpdateStatus(text) { const el = $('updateStatus'); if (el) el.textContent = text; }
+function showUpdateDialog(info) {
+  lastUpdateInfo = info;
+  $('updateText').textContent = 'TunaTv ' + info.version + (info.notes ? ' — ' + info.notes : '');
+  $('updateError').classList.add('hidden');
+  $('updateManual').classList.add('hidden');
+  $('updateProgressWrap').classList.add('hidden');
+  $('updateNow').disabled = false;
+  $('updateNow').textContent = 'حدّث دلوقتي';
+  $('updateOverlay').classList.remove('hidden');
+  $('updateNow').focus();
+}
+async function checkForUpdates(manual) {
+  if (!window.tunaBridge || !tunaBridge.checkUpdate) return;
+  if (manual) setUpdateStatus('Updates / التحديثات: بيدوّر…');
+  try {
+    const r = await tunaBridge.checkUpdate();
+    if (r && r.ok && r.available) {
+      setUpdateStatus('Updates / التحديثات: فيه نسخة ' + r.version + ' جديدة ⬇');
+      showUpdateDialog(r);
+    } else if (r && r.ok) {
+      setUpdateStatus('Updates / التحديثات: إنت على أحدث نسخة (' + r.current + ') ✓');
+      if (manual) toast('إنت على أحدث نسخة ✓');
+    } else {
+      setUpdateStatus('Updates / التحديثات: معرفناش نتحقق دلوقتي');
+      if (manual) toast('معرفناش نتحقق من التحديثات، جرّب تاني');
+    }
+  } catch (_) {
+    setUpdateStatus('Updates / التحديثات: معرفناش نتحقق دلوقتي');
+    if (manual) toast('معرفناش نتحقق من التحديثات، جرّب تاني');
+  }
+}
+$('setCheckUpdate').addEventListener('click', () => checkForUpdates(true));
+$('updateLater').addEventListener('click', () => $('updateOverlay').classList.add('hidden'));
+$('updateManual').addEventListener('click', () => {
+  if (lastUpdateInfo && lastUpdateInfo.url) tunaBridge.openExternal(lastUpdateInfo.url);
+});
+if (window.tunaBridge && tunaBridge.onUpdateProgress) {
+  tunaBridge.onUpdateProgress((d) => {
+    $('updateProgressWrap').classList.remove('hidden');
+    $('updateBarFill').style.width = (d.pct || 0) + '%';
+    $('updateProgressText').textContent = d.phase === 'install'
+      ? 'بيثبّت التحديث وهيفتح تاني…' : 'بينزّل التحديث… ' + (d.pct || 0) + '%';
+  });
+}
+$('updateNow').addEventListener('click', async () => {
+  $('updateNow').disabled = true;
+  $('updateError').classList.add('hidden');
+  $('updateProgressWrap').classList.remove('hidden');
+  const r = await tunaBridge.applyUpdate();
+  if (r && r.ok) return; // app quits, helper swaps exe and relaunches
+  $('updateNow').disabled = false;
+  $('updateNow').textContent = 'جرّب تاني';
+  $('updateProgressWrap').classList.add('hidden');
+  const err = $('updateError');
+  err.textContent = 'التحديث التلقائي مقدرش يكمل. جرّب تاني، أو نزّل يدوي من اللينك.';
+  err.classList.remove('hidden');
+  if (r && r.url) { lastUpdateInfo.url = r.url; $('updateManual').classList.remove('hidden'); }
+});
+// Delayed, non-blocking startup check (never slows opening).
+setTimeout(() => checkForUpdates(false), 4000);
+
+
+
 // ---------- boot: restore saved login ----------
 (async function boot() {
   const saved = store.get('login', null);

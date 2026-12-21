@@ -336,3 +336,16 @@ input{font-family:inherit}
 .detailInfo h2{font-size:36px;font-weight:900}
 .view{animation:viewIn .28s ease}
 @keyframes viewIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ---------- Update side-card (matches Android 2.7 dialog) ---------- */
+#updateOverlay{position:fixed;inset:0;background:rgba(10,6,10,.62);display:flex;align-items:center;justify-content:center;z-index:200}
+#updateOverlay.hidden{display:none}
+.updateCard{display:flex;width:min(560px,92vw);border-radius:18px;overflow:hidden;background:linear-gradient(135deg,#241A20,#131013);box-shadow:0 24px 60px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.08)}
+.updateSide{width:110px;flex:0 0 110px;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,var(--accent),var(--accent-dark))}
+.updateIcon{font-size:52px;color:#fff;font-weight:800}
+.updateBody{padding:22px 24px;flex:1;text-align:right}
+.updateBody h3{margin:0 0 8px;font-size:22px}
+.updateActions{display:flex;gap:10px;margin-top:16px;flex-direction:row-reverse;justify-content:flex-start}
+.updateBar{height:8px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:12px}
+#updateBarFill{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent-light));transition:width .25s}
+#updateError{color:#ff8fa3}

@@ -6,6 +6,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "update-core.js",
       "src/**/*",
       "vendor/**/*",
       "assets/**/*",
@@ -39,7 +40,7 @@
       }
     ]
   },
-  "description": "TunaTv — IPTV player for your own subscription (Xtream Codes / M3U)",
+  "description": "TunaTv \u2014 IPTV player for your own subscription (Xtream Codes / M3U)",
   "devDependencies": {
     "electron": "^31.7.0",
     "electron-builder": "^24.13.3"
@@ -53,6 +54,6 @@
     "dist:dir": "electron-builder --win dir",
     "start": "electron ."
   },
-  "version": "2.7.0",
+  "version": "2.8.0",
   "productName": "TunaTv"
 }

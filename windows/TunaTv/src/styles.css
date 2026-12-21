@@ -349,3 +349,17 @@ input{font-family:inherit}
 .updateBar{height:8px;border-radius:99px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:12px}
 #updateBarFill{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent-light));transition:width .25s}
 #updateError{color:#ff8fa3}
+
+/* Chic sidebar icons (2.9) */
+.mainTab{display:flex;align-items:center;gap:12px}
+.navIco{width:36px;height:36px;flex:none;display:flex;align-items:center;justify-content:center;
+  border-radius:11px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);
+  color:var(--muted);transition:all .2s ease}
+.navIco svg{width:19px;height:19px}
+.mainTab:hover .navIco{color:var(--text);background:rgba(255,255,255,.12);transform:scale(1.06)}
+.mainTab.active .navIco{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.35);
+  color:#fff;box-shadow:0 0 16px var(--accent)}
+.cwRemove{position:absolute;top:8px;right:8px;z-index:3;width:26px;height:26px;border-radius:50%;
+  background:rgba(0,0,0,.65);color:#fff;font-size:13px;line-height:1;opacity:0;transition:opacity .18s}
+.card:hover .cwRemove{opacity:1}
+.cwRemove:hover{background:var(--accent)}

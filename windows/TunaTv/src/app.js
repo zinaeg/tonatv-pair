@@ -48,7 +48,8 @@ const S = {
   gridList: [], gridShown: 0,
   detail: null,          // current detail item
   favorites: store.get('favorites', []),       // [{key,type,id,title,poster}]
-  positions: store.get('positions', {}),       // key -> {pos,dur,ts,item}
+  positions: store.get('positions', {}),       // key -> {pos,dur,ts,item,epLabel}
+  recentLive: store.get('recentLive', []),     // recently watched channels
   playCtx: null          // {item, episodes, epIndex, live}
 };
 const PAGE = 120;
@@ -283,7 +284,7 @@ function cardEl(item) {
   b.className = 'card';
   b.innerHTML = posterHtml(item);
   b.title = item.title;
-  b.addEventListener('click', () => openItem(item));
+  b.addEventListener('click', () => { if (!item._cwKey) openItem(item); });
   b.addEventListener('mouseenter', () => setBackdrop(item.poster));
   return b;
 }
@@ -365,10 +366,9 @@ function renderHome() {
   wrap.classList.remove('hidden');
   wrap.innerHTML = '';
 
-  const cw = Object.values(S.positions)
-    .filter(p => p.item && p.dur > 0 && p.pos > 30 && p.pos < p.dur * 0.95)
-    .sort((a, b) => b.ts - a.ts).slice(0, 20)
-    .map(p => p.item);
+  const cwEntries = Object.entries(S.positions)
+    .filter(([, p]) => p.item && p.dur > 0 && p.pos > 30 && p.pos < p.dur * 0.95)
+    .sort((a, b) => b[1].ts - a[1].ts).slice(0, 20);
   const heroItem = S.items.movies.find(m => m.poster) || S.items.series.find(m => m.poster);
   if (heroItem) {
     const hero = document.createElement('div');
@@ -392,7 +392,30 @@ function renderHome() {
     hero.querySelector('.heroInfo').addEventListener('click', () => openDetail(heroItem));
     wrap.appendChild(hero);
   }
-  addRow(wrap, '▶ Continue Watching', cw);
+  if (cwEntries.length) {
+    const h = document.createElement('h2');
+    h.className = 'rowTitle'; h.textContent = '▶ Continue Watching / كمّل مشاهدة';
+    const row = document.createElement('div'); row.className = 'rowScroll';
+    cwEntries.forEach(([key, p]) => {
+      const it = Object.assign({}, p.item, { _cwKey: key, _epLabel: p.epLabel || '' });
+      const card = cardEl(it);
+      if (p.epLabel) {
+        const m = card.querySelector('.cardMeta');
+        if (m) m.textContent = p.epLabel + ' · ' + Math.round(p.pos / p.dur * 100) + '%';
+      }
+      const rm = document.createElement('button');
+      rm.className = 'cwRemove'; rm.textContent = '✕'; rm.title = 'Remove / شيل';
+      rm.addEventListener('click', (e) => {
+        e.stopPropagation();
+        delete S.positions[key]; store.set('positions', S.positions); renderHome();
+      });
+      card.querySelector('.posterWrap').appendChild(rm);
+      card.addEventListener('click', () => resumeItem(it), true);
+      row.appendChild(card);
+    });
+    wrap.appendChild(h); wrap.appendChild(row);
+  }
+  addRow(wrap, '📺 Recent Channels / آخر قنوات', S.recentLive.slice(0, 20));
   addRow(wrap, '⭐ My List', S.favorites.slice(0, 20).map(f => ({
     key: f.key, type: f.type, id: f.id, title: f.title, poster: f.poster, ext: f.ext, url: f.url, catId: ''
   })));
@@ -467,7 +490,7 @@ async function openDetail(item) {
     item.type === 'series' ? 'Series' : 'Movie'].filter(Boolean).join(' · ');
   $('detailPlot').textContent = item.plot || 'Loading description…';
   $('detailCredits').textContent = '';
-  $('detailTrailer').classList.toggle('hidden', !item.trailer);
+  
   updateFavBtn();
   $('episodesWrap').classList.add('hidden');
   $('detailPlay').onclick = () => {
@@ -520,7 +543,7 @@ function applyDetailInfo(item, d) {
   $('detailCredits').textContent = credits.join(' · ');
   const trailer = d.youtube_trailer || item.trailer || '';
   item.trailer = trailer;
-  $('detailTrailer').classList.toggle('hidden', !trailer);
+  
   if (!item.poster && (d.cover_big || d.movie_image)) {
     item.poster = d.cover_big || d.movie_image;
     $('detailPoster').src = posterSrc(item.poster);
@@ -530,7 +553,7 @@ function updateFavBtn() {
   $('detailFav').textContent = S.detail && isFav(S.detail) ? '★ In My List' : '☆ My List';
 }
 function openTrailer(trailer) {
-  if (!trailer) return;
+  if (!trailer) { toast('No trailer available / مفيش تريلر متاح'); return; }
   const url = /^https?:\/\//i.test(trailer)
     ? trailer : 'https://www.youtube.com/watch?v=' + encodeURIComponent(trailer);
   if (window.tunaBridge) window.tunaBridge.openExternal(url);
@@ -612,6 +635,15 @@ function playEpisode(item, flatIdx) {
   });
 }
 
+async function resumeItem(item) {
+  if (item.type === 'movies') {
+    play({ item, live: false, episodes: null, epIndex: -1, title: item.title, url: itemUrl(item) });
+  } else if (item.type === 'series') {
+    await openDetail(item);
+    if (item._episodes && item._episodes.length) playEpisode(item, resumeEpisodeIndex(item));
+  } else openItem(item);
+}
+
 // ---------- player ----------
 const video = $('video');
 let hls = null;
@@ -620,6 +652,12 @@ let lastSave = 0;
 
 function play(ctx) {
   S.playCtx = ctx;
+  if (ctx.live && ctx.item) {
+    S.recentLive = [{ key: ctx.item.key, type: 'live', id: ctx.item.id, title: ctx.item.title,
+      poster: ctx.item.poster, ext: ctx.item.ext, url: ctx.item.url || '', catId: '' },
+      ...S.recentLive.filter(r => r.key !== ctx.item.key)].slice(0, 20);
+    store.set('recentLive', S.recentLive);
+  }
   show('playerView');
   $('playerTitle').textContent = ctx.title;
   $('playerError').classList.add('hidden');
@@ -684,6 +722,7 @@ async function playInMpv(ctx, url) {
     if (r.pos > 20) {
       S.positions[key] = {
         pos: r.pos, dur: (saved && saved.dur) || 0, ts: Date.now(),
+        epLabel: ctx.episodes ? ctx.title.split('—')[1]?.trim().split('·')[0].trim() : '',
         item: { key: ctx.item.key, type: ctx.item.type, id: ctx.item.id,
                 title: ctx.item.title, poster: ctx.item.poster, ext: ctx.item.ext, url: ctx.item.url || '' }
       };
@@ -711,6 +750,7 @@ function savePosition() {
   if (video.currentTime > 20) {
     S.positions[key] = {
       pos: video.currentTime, dur: video.duration, ts: Date.now(),
+      epLabel: ctx.episodes ? ctx.title.split('—')[1]?.trim().split('·')[0].trim() : '',
       item: { key: ctx.item.key, type: ctx.item.type, id: ctx.item.id,
               title: ctx.item.title, poster: ctx.item.poster, ext: ctx.item.ext, url: ctx.item.url || '' }
     };
@@ -1104,3 +1144,16 @@ setTimeout(() => checkForUpdates(false), 4000);
 })();
 
 })();
+
+// Sleep timer (parity with TV): cycles Off/15/30/45/60, pauses playback.
+let sleepTimer = null, sleepMins = 0;
+$('btnSleep').addEventListener('click', () => {
+  const steps = [0, 15, 30, 45, 60];
+  sleepMins = steps[(steps.indexOf(sleepMins) + 1) % steps.length];
+  clearTimeout(sleepTimer);
+  $('btnSleep').textContent = sleepMins ? '🌙' + sleepMins : '🌙';
+  if (sleepMins) {
+    toast('Sleep timer: ' + sleepMins + ' min / مؤقت نوم');
+    sleepTimer = setTimeout(() => { video.pause(); toast('💤 Sleep timer — paused'); }, sleepMins * 60000);
+  } else toast('Sleep timer off');
+});

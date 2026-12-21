@@ -3,6 +3,6 @@
   "versionName": "2.0",
   "apkUrl": "https://raw.githubusercontent.com/zinaeg/tonatv-pair/main/atrox/Atrox.apk.b64",
   "encoding": "base64",
-  "sha256": "7669bb6b2b36f95af2167f8f0633f447e6ada406e48f4a52b2ae47f9bee17b05",
-  "notes": "Atrox 2.0: Midnight Blue / Glass, Sessions, Discard, templates, more options, auto-update."
+  "sha256": "0f5520b1bf99c6654ae73331a6048c77c021044f5d115fc13da79815d243851f",
+  "notes": "Atrox 2.0: Midnight Blue / Glass, clean Home, Sessions, Discard, templates, speed-first progressive analysis, auto-update."
 }

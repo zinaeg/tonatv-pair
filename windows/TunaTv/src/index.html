@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TunaTv</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="backdrop"></div>
+<div id="backdropShade"></div>
+
+<!-- LOGIN -->
+<section id="loginView" class="view hidden">
+  <div class="loginCard glass">
+    <img id="loginCat" src="../assets/tuna.png" alt="Tuna">
+    <h1 class="wordmark">Tuna<span>Tv</span></h1>
+    <p class="tagline">Your subscription, your screen 🐾</p>
+    <div class="loginTabs">
+      <button id="tabXtream" class="loginTab active">Xtream Codes</button>
+      <button id="tabM3u" class="loginTab">M3U URL</button>
+    </div>
+    <form id="xtreamForm">
+      <label>Server URL
+        <input id="inServer" type="text" placeholder="http://server.example:8080" autocomplete="off" spellcheck="false">
+      </label>
+      <label>Username
+        <input id="inUser" type="text" autocomplete="off" spellcheck="false">
+      </label>
+      <label>Password
+        <input id="inPass" type="password" autocomplete="off">
+      </label>
+      <button type="submit" class="primaryBtn" id="btnLogin">▶ Login</button>
+    </form>
+    <form id="m3uForm" class="hidden">
+      <label>M3U playlist URL
+        <input id="inM3u" type="text" placeholder="http://…/playlist.m3u" autocomplete="off" spellcheck="false">
+      </label>
+      <button type="submit" class="primaryBtn" id="btnM3u">▶ Load playlist</button>
+    </form>
+    <p id="loginError" class="errorText hidden"></p>
+    <p class="loginNote">🔒 Your login is stored only on this PC. TunaTv has no channels of its own — it plays your subscription only.</p>
+    <p class="versionLabel">TunaTv 2.6 · Windows</p>
+  </div>
+</section>
+
+<!-- APP SHELL -->
+<section id="appView" class="view hidden">
+  <header id="topbar" class="glass">
+    <div class="brand">
+      <img id="railCat" src="../assets/tuna.png" alt="Tuna">
+      <span class="wordmark small">Tuna<span>Tv</span></span>
+    </div>
+    <nav id="mainTabs">
+      <button data-tab="home" class="mainTab active">🏠 Home</button>
+      <button data-tab="live" class="mainTab">📺 Live</button>
+      <button data-tab="movies" class="mainTab">🎬 Movies</button>
+      <button data-tab="series" class="mainTab">🍿 Series</button>
+      <button data-tab="favorites" class="mainTab">⭐ My List</button>
+    </nav>
+    <div class="topActions">
+      <input id="searchInput" type="text" placeholder="🔎 Search… / ابحث">
+      <button id="btnRefresh" title="Refresh catalog">↻</button>
+      <button id="btnLogout" title="Logout">⏻</button>
+    </div>
+  </header>
+
+  <div id="shell">
+    <aside id="sidebar" class="glass">
+      <div id="catList"></div>
+      <p class="versionLabel side">TunaTv 2.6</p>
+    </aside>
+    <main id="content">
+      <div id="statusBar" class="hidden"></div>
+      <div id="homeRows"></div>
+      <div id="gridWrap" class="hidden">
+        <h2 id="gridTitle"></h2>
+        <div id="grid"></div>
+        <button id="btnMore" class="primaryBtn hidden">Show more</button>
+      </div>
+      <div id="emptyState" class="hidden">
+        <img src="../assets/tuna-movie.png" alt="Tuna">
+        <p id="emptyText">Nothing here yet.</p>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- DETAIL -->
+<section id="detailView" class="view hidden">
+  <div class="detailCard glass">
+    <button id="detailBack" class="backBtn">← Back</button>
+    <div class="detailTop">
+      <img id="detailPoster" alt="">
+      <div class="detailInfo">
+        <h2 id="detailTitle"></h2>
+        <p id="detailMeta" class="meta"></p>
+        <div class="detailActions">
+          <button id="detailPlay" class="primaryBtn">▶ Play</button>
+          <button id="detailTrailer" class="ghostBtn hidden">🎬 Trailer</button>
+          <button id="detailFav" class="ghostBtn">☆ My List</button>
+        </div>
+        <div class="aboutPanel">
+          <h3>About</h3>
+          <p id="detailPlot"></p>
+          <p id="detailCredits" class="meta"></p>
+        </div>
+      </div>
+    </div>
+    <div id="episodesWrap" class="hidden">
+      <div id="seasonTabs"></div>
+      <div id="episodeList"></div>
+    </div>
+  </div>
+</section>
+
+<!-- PLAYER -->
+<section id="playerView" class="view hidden">
+  <video id="video" playsinline></video>
+  <div id="playerTop" class="playerBar">
+    <button id="playerBack">← Back</button>
+    <span id="playerTitle"></span>
+  </div>
+  <div id="playerError" class="hidden"></div>
+  <button id="skipIntro" class="hidden">Skip Intro ⏭ +85s</button>
+  <div id="playerControls" class="playerBar">
+    <button id="btnPrevEp" title="Previous episode">⏮</button>
+    <button id="btnPlayPause">⏸</button>
+    <button id="btnNextEp" title="Next episode">⏭</button>
+    <span id="timeLabel">0:00 / 0:00</span>
+    <input id="seekBar" type="range" min="0" max="1000" value="0">
+    <button id="btnMute">🔊</button>
+    <input id="volumeBar" type="range" min="0" max="100" value="100">
+    <button id="btnFullscreen">⛶</button>
+  </div>
+</section>
+
+<div id="toast" class="hidden"></div>
+
+<script src="../vendor/hls.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

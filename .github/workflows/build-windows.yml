@@ -36,6 +36,27 @@ jobs:
         # this reconstructs assets/ and verifies sha256 checksums.
         run: node decode-assets.js
 
+
+      - name: Download bundled mpv (MKV/AVI playback)
+        # Chromium cannot decode MKV/AVI; the app launches this mpv.exe for
+        # those titles. Latest shinchiro mpv-winbuild x86_64 release asset
+        # (non-v3 for CPU compatibility), extracted into mpv/ and bundled
+        # via electron-builder extraResources.
+        shell: pwsh
+        run: |
+          $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest" -Headers @{ "User-Agent" = "TunaTv-build" }
+          $asset = $rel.assets | Where-Object { $_.name -match '^mpv-x86_64-\d+-git-[0-9a-f]+\.7z$' } | Select-Object -First 1
+          if (-not $asset) { throw "mpv asset not found in latest release" }
+          Write-Host "Downloading $($asset.name)"
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile mpv.7z
+          New-Item -ItemType Directory -Force -Path mpv-extract | Out-Null
+          7z x mpv.7z -ompv-extract -y | Out-Null
+          New-Item -ItemType Directory -Force -Path mpv | Out-Null
+          Copy-Item mpv-extract\mpv.exe mpv\mpv.exe -Force
+          Get-ChildItem mpv-extract -Filter *.dll | Copy-Item -Destination mpv -Force
+          if (-not (Test-Path mpv\mpv.exe)) { throw "mpv.exe missing after extract" }
+          Get-ChildItem mpv
+
       - name: Install dependencies
         run: npm install
 

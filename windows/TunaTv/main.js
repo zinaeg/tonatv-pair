@@ -10,7 +10,7 @@ const { spawn } = require('child_process');
 const os = require('os');
 const updateCore = require('./update-core');
 
-const VERSION = '2.8';
+const VERSION = '2.9';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');

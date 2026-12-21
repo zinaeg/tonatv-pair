@@ -84,4 +84,4 @@ with `nodeIntegration` off and `contextIsolation` on, while `webSecurity` is
 disabled so http streams play and cross-origin media is not blocked. External
 links open in the system browser; navigation away from the local UI is blocked.
 
-النسخة: **2.8**.
+النسخة: **2.9**.

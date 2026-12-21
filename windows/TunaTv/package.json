@@ -54,6 +54,6 @@
     "dist:dir": "electron-builder --win dir",
     "start": "electron ."
   },
-  "version": "2.8.0",
+  "version": "2.9.0",
   "productName": "TunaTv"
 }

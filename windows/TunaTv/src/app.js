@@ -806,17 +806,10 @@ $('content').addEventListener('scroll', (e) => {
   }
 });
 
-// seasonal mascot touch (same spirit as the TV app wardrobe)
+// Mascot: hijab Ramadan Tuna, always (user: "خلي تونة محجبة ظاهرة
+// دلوقتي على طول") — no seasonal switching.
 (function seasonalCat() {
-  const now = new Date();
-  const m = now.getMonth() + 1;
-  // approximate Ramadan windows
-  const ramadan = (now >= new Date('2026-02-18') && now <= new Date('2026-03-19')) ||
-                  (now >= new Date('2027-02-08') && now <= new Date('2027-03-08'));
-  let img = '../assets/tuna.png';
-  if (ramadan) img = '../assets/tuna-ramadan.png';
-  else if (m === 12 || m === 1 || m === 2) img = '../assets/tuna-winter.png';
-  else if (m >= 6 && m <= 8) img = '../assets/tuna-summer.png';
+  const img = '../assets/tuna-ramadan.png';
   $('loginCat').src = img;
   $('railCat').src = img;
 })();

@@ -46,33 +46,34 @@
 
 <!-- APP SHELL -->
 <section id="appView" class="view hidden">
-  <header id="topbar" class="glass">
+  <aside id="sidebar" class="glass">
     <div class="brand">
       <img id="railCat" src="../assets/tuna.png" alt="Tuna">
       <span class="wordmark small">Tuna<span>Tv</span></span>
     </div>
     <nav id="mainTabs">
       <button data-tab="home" class="mainTab active">🏠 Home</button>
-      <button data-tab="live" class="mainTab">📺 Live</button>
+      <button data-tab="live" class="mainTab">📺 Live TV</button>
       <button data-tab="movies" class="mainTab">🎬 Movies</button>
       <button data-tab="series" class="mainTab">🍿 Series</button>
       <button data-tab="favorites" class="mainTab">⭐ My List</button>
+      <button id="btnSettings" class="mainTab">⚙ Settings</button>
     </nav>
-    <div class="topActions">
-      <input id="searchInput" type="text" placeholder="🔎 Search… / ابحث">
-      <button id="btnRefresh" title="Refresh catalog">↻</button>
-      <button id="btnSettings" title="Settings / الإعدادات">⚙</button>
-      <button id="btnLogout" title="Logout">⏻</button>
-    </div>
-  </header>
-
-  <div id="shell">
-    <aside id="sidebar" class="glass">
-      <div id="catList"></div>
-      <p class="versionLabel side">TunaTv 2.7</p>
-    </aside>
+    <div class="sideDivider"></div>
+    <div id="catList"></div>
+    <button id="btnLogout" class="mainTab logoutTab">⏻ Logout</button>
+    <p class="versionLabel side">TunaTv 2.7</p>
+  </aside>
+  <div id="mainCol">
+    <header id="topbar">
+      <div class="topActions">
+        <input id="searchInput" type="text" placeholder="🔎 Search… / ابحث">
+        <button id="btnRefresh" title="Refresh catalog">↻</button>
+      </div>
+    </header>
     <main id="content">
       <div id="statusBar" class="hidden"></div>
+      <div id="skeleton" class="hidden"></div>
       <div id="homeRows"></div>
       <div id="gridWrap" class="hidden">
         <h2 id="gridTitle"></h2>

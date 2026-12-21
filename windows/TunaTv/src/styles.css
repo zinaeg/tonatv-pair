@@ -263,3 +263,76 @@ input{font-family:inherit}
 .chipBtn{border:1px solid var(--border);background:var(--surface2);border-radius:999px;
   padding:7px 14px;font-weight:600}
 .chipBtn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* ---------- Premium polish (2.7) ---------- */
+#appView{flex-direction:row}
+#sidebar{width:236px;padding:18px 14px 12px;gap:4px;
+  background:linear-gradient(180deg,rgba(38,32,41,.72),rgba(19,16,19,.82));
+  backdrop-filter:blur(14px)}
+#sidebar .brand{padding:2px 8px 16px}
+#railCat{width:52px;height:52px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}
+#mainTabs{display:flex;flex-direction:column;gap:3px;flex:none}
+.mainTab{text-align:left;padding:11px 14px;border-radius:12px;font-size:15px;
+  transition:background .18s ease,color .18s ease,transform .18s ease}
+.mainTab:hover{transform:translateX(3px)}
+.mainTab.active{background:linear-gradient(90deg,var(--accent),var(--accent-dark));
+  box-shadow:0 8px 20px rgba(0,0,0,.35)}
+.sideDivider{height:1px;background:rgba(255,255,255,.08);margin:12px 4px}
+#catList{padding:2px}
+.logoutTab{margin-top:6px}
+#mainCol{flex:1;display:flex;flex-direction:column;min-width:0}
+#topbar{justify-content:flex-end;padding:14px 22px 6px;border:none;background:transparent}
+#searchInput{width:300px;border-radius:999px;padding:11px 18px;
+  background:rgba(0,0,0,.42);backdrop-filter:blur(10px);transition:border-color .2s,width .25s}
+#searchInput:focus{width:360px}
+.topActions button{border-radius:50%}
+#content{padding:8px 26px 48px;scroll-behavior:smooth}
+::-webkit-scrollbar{width:10px;height:8px}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:99px;
+  border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--accent);background-clip:content-box}
+::-webkit-scrollbar-track{background:transparent}
+.rowScroll{scrollbar-width:thin;padding:6px 2px 16px}
+.rowTitle{font-size:20px;font-weight:800;letter-spacing:.2px;margin:22px 0 6px}
+.card{width:158px;transition:transform .22s cubic-bezier(.2,.8,.25,1)}
+.card:hover{transform:translateY(-7px) scale(1.045);z-index:2}
+.posterWrap{border-radius:14px;transition:box-shadow .22s ease}
+.card:hover .posterWrap{box-shadow:0 20px 42px rgba(0,0,0,.65),0 0 0 2px var(--accent)}
+.card .quickPlay{position:absolute;inset:auto 10px 10px auto;width:40px;height:40px;
+  border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;
+  justify-content:center;font-size:16px;opacity:0;transform:translateY(8px);
+  transition:opacity .2s ease,transform .2s ease;box-shadow:0 10px 22px rgba(0,0,0,.5)}
+.card:hover .quickPlay{opacity:1;transform:none}
+/* Hero */
+.hero{position:relative;border-radius:22px;overflow:hidden;min-height:340px;
+  display:flex;align-items:flex-end;margin:6px 0 10px;isolation:isolate;
+  box-shadow:0 26px 60px rgba(0,0,0,.55)}
+.heroBg{position:absolute;inset:0;background-size:cover;background-position:center 22%;
+  transform:scale(1.06);animation:heroZoom 14s ease-in-out infinite alternate}
+@keyframes heroZoom{from{transform:scale(1.04)}to{transform:scale(1.12)}}
+.heroShade{position:absolute;inset:0;background:
+  linear-gradient(90deg,rgba(10,8,10,.88) 0%,rgba(10,8,10,.45) 48%,transparent 78%),
+  linear-gradient(0deg,rgba(10,8,10,.85),transparent 55%)}
+.heroBody{position:relative;padding:34px 38px;max-width:640px}
+.heroKicker{color:var(--accent-light);font-weight:800;letter-spacing:2.5px;font-size:12px}
+.heroTitle{font-size:44px;font-weight:900;line-height:1.08;margin:8px 0}
+.heroMeta{color:#e8dfe6;font-size:14px;margin-bottom:18px}
+.heroBtns{display:flex;gap:12px}
+.heroBtns .primaryBtn{width:auto;padding:13px 36px;border-radius:999px;font-size:16px}
+.heroBtns .ghostBtn{border-radius:999px;padding:13px 28px;background:rgba(255,255,255,.14);
+  backdrop-filter:blur(8px)}
+/* Skeleton shimmer */
+#skeleton{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 14px}
+.skel{aspect-ratio:2/3;border-radius:14px;background:linear-gradient(100deg,
+  var(--surface) 40%,var(--surface2) 50%,var(--surface) 60%);
+  background-size:200% 100%;animation:shimmer 1.3s infinite linear}
+@keyframes shimmer{from{background-position:180% 0}to{background-position:-20% 0}}
+/* Detail hero */
+.detailCard{position:relative;overflow:hidden}
+.detailCard::before{content:'';position:absolute;inset:0 0 auto;height:280px;
+  background:linear-gradient(180deg,transparent,rgba(19,16,19,.92)),
+  var(--detail-bg,none) center 20%/cover;opacity:.55;pointer-events:none}
+.detailCard>*{position:relative}
+.detailInfo h2{font-size:36px;font-weight:900}
+.view{animation:viewIn .28s ease}
+@keyframes viewIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}

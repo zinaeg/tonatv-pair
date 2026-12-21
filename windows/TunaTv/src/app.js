@@ -236,6 +236,16 @@ function mapXtreamItem(type, raw) {
   };
 }
 function setStatus(msg) {
+  const sk = $('skeleton');
+  if (sk) {
+    const loading = /loading/i.test(msg || '');
+    sk.classList.toggle('hidden', !loading);
+    if (loading && !sk.children.length) {
+      for (let i = 0; i < 18; i++) {
+        const d = document.createElement('div'); d.className = 'skel'; sk.appendChild(d);
+      }
+    }
+  }
   const b = $('statusBar');
   b.textContent = msg || '';
   b.classList.toggle('hidden', !msg);
@@ -264,7 +274,7 @@ function posterHtml(item) {
     : '';
   return '<div class="posterWrap"><div class="posterFallback">' +
     (item.type === 'live' ? '📺' : item.type === 'series' ? '🍿' : '🎬') + '</div>' +
-    img + chip + '</div>' +
+    img + chip + '<span class="quickPlay">▶</span></div>' +
     '<div class="cardTitle" dir="auto">' + esc(item.title) + '</div>' +
     '<div class="cardMeta">' + esc([item.year, item.rating ? '★ ' + item.rating : ''].filter(Boolean).join(' · ')) + '</div>' + bar;
 }
@@ -359,6 +369,29 @@ function renderHome() {
     .filter(p => p.item && p.dur > 0 && p.pos > 30 && p.pos < p.dur * 0.95)
     .sort((a, b) => b.ts - a.ts).slice(0, 20)
     .map(p => p.item);
+  const heroItem = S.items.movies.find(m => m.poster) || S.items.series.find(m => m.poster);
+  if (heroItem) {
+    const hero = document.createElement('div');
+    hero.className = 'hero';
+    hero.innerHTML = '<div class="heroBg"></div><div class="heroShade"></div>' +
+      '<div class="heroBody"><div class="heroKicker">FEATURED</div>' +
+      '<div class="heroTitle" dir="auto"></div><div class="heroMeta"></div>' +
+      '<div class="heroBtns"><button class="primaryBtn heroPlay">▶ Play</button>' +
+      '<button class="ghostBtn heroInfo">More info</button></div></div>';
+    hero.querySelector('.heroBg').style.backgroundImage =
+      'url("' + posterSrc(heroItem.poster).replace(/"/g, '%22') + '")';
+    hero.querySelector('.heroTitle').textContent = heroItem.title;
+    hero.querySelector('.heroMeta').textContent =
+      [heroItem.year, heroItem.rating ? '★ ' + heroItem.rating : '',
+       heroItem.type === 'series' ? 'Series' : 'Movie'].filter(Boolean).join('  ·  ');
+    hero.querySelector('.heroPlay').addEventListener('click', () => {
+      if (heroItem.type === 'movies') play({ item: heroItem, live: false, episodes: null,
+        epIndex: -1, title: heroItem.title, url: itemUrl(heroItem) });
+      else openDetail(heroItem);
+    });
+    hero.querySelector('.heroInfo').addEventListener('click', () => openDetail(heroItem));
+    wrap.appendChild(hero);
+  }
   addRow(wrap, '▶ Continue Watching', cw);
   addRow(wrap, '⭐ My List', S.favorites.slice(0, 20).map(f => ({
     key: f.key, type: f.type, id: f.id, title: f.title, poster: f.poster, ext: f.ext, url: f.url, catId: ''
@@ -425,6 +458,8 @@ async function openDetail(item) {
   S.detail = item;
   show('detailView');
   setBackdrop(item.poster);
+  document.querySelector('.detailCard').style.setProperty('--detail-bg',
+    item.poster ? 'url("' + posterSrc(item.poster).replace(/"/g, '%22') + '")' : 'none');
   $('detailPoster').src = posterSrc(item.poster);
   $('detailTitle').textContent = item.title;
   $('detailTitle').setAttribute('dir', 'auto');

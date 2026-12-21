@@ -242,6 +242,15 @@ function setStatus(msg) {
 }
 
 // ---------- rendering ----------
+
+// Poster URLs from the provider are plain http / hotlink-protected and fail
+// when loaded directly from this file:// page. Route them through the main
+// process image proxy (tunatv-img://) which fetches with proper headers.
+function posterSrc(url) {
+  if (!url) return '';
+  if (/^https?:\/\//i.test(url)) return 'tunatv-img://img/?u=' + encodeURIComponent(url);
+  return url;
+}
 function posterHtml(item) {
   const chip = item.type === 'live' ? '<span class="chip live">LIVE</span>'
     : item.type === 'series' ? '<span class="chip">SERIES</span>'
@@ -251,7 +260,7 @@ function posterHtml(item) {
     ? '<div class="progressTrack"><div class="progressFill" style="width:' +
       Math.min(100, Math.round(pos.pos / pos.dur * 100)) + '%"></div></div>' : '';
   const img = item.poster
-    ? '<img loading="lazy" src="' + esc(item.poster) + '" alt="" onerror="this.remove()">'
+    ? '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' + esc(posterSrc(item.poster)) + '" alt="" onerror="this.remove()">'
     : '';
   return '<div class="posterWrap"><div class="posterFallback">' +
     (item.type === 'live' ? '📺' : item.type === 'series' ? '🍿' : '🎬') + '</div>' +
@@ -273,7 +282,7 @@ function setBackdrop(url) {
   if (!url) return;
   clearTimeout(backdropTimer);
   backdropTimer = setTimeout(() => {
-    $('backdrop').style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")';
+    $('backdrop').style.backgroundImage = 'url("' + posterSrc(url).replace(/"/g, '%22') + '")';
   }, 250);
 }
 function renderCategories() {
@@ -416,7 +425,7 @@ async function openDetail(item) {
   S.detail = item;
   show('detailView');
   setBackdrop(item.poster);
-  $('detailPoster').src = item.poster || '';
+  $('detailPoster').src = posterSrc(item.poster);
   $('detailTitle').textContent = item.title;
   $('detailTitle').setAttribute('dir', 'auto');
   $('detailMeta').textContent = [item.year, item.rating ? '★ ' + item.rating : '',
@@ -479,7 +488,7 @@ function applyDetailInfo(item, d) {
   $('detailTrailer').classList.toggle('hidden', !trailer);
   if (!item.poster && (d.cover_big || d.movie_image)) {
     item.poster = d.cover_big || d.movie_image;
-    $('detailPoster').src = item.poster;
+    $('detailPoster').src = posterSrc(item.poster);
   }
 }
 function updateFavBtn() {
@@ -590,10 +599,8 @@ function play(ctx) {
   const url = ctx.url || '';
   const ext = (url.split('?')[0].match(/\.([a-z0-9]+)$/i) || [])[1] || '';
   const lower = ext.toLowerCase();
-  if (['mkv', 'avi', 'wmv', 'flv'].includes(lower)) {
-    playerError('This file is .' + lower.toUpperCase() + ' — Chromium (the engine inside this app) ' +
-      'usually cannot play MKV/AVI. Try another copy of the title (MP4/HLS), or watch it on the TV app. ' +
-      'ملف MKV/AVI غالباً مش هيشتغل على نسخة الويندوز — جرّب نسخة MP4 أو شوفه على التلفزيون.');
+  if (['mkv', 'avi', 'wmv', 'flv', 'ts', 'm2ts'].includes(lower)) {
+    playInMpv(ctx, url);
     return;
   }
   const isHls = lower === 'm3u8' || ctx.live;
@@ -623,6 +630,35 @@ function play(ctx) {
   video.addEventListener('loadedmetadata', onMeta);
   video.play().catch(() => {});
   pokeControls();
+}
+
+// MKV/AVI and friends play in the bundled mpv player (fullscreen, own
+// controls; Esc/F toggles fullscreen, Q quits). Resume position is passed
+// in and read back on exit for Continue Watching.
+async function playInMpv(ctx, url) {
+  const key = ctx.posKey || ctx.item.key;
+  const saved = S.positions[key];
+  const startAt = (!ctx.live && saved && saved.pos > 30) ? saved.pos : 0;
+  playerError('▶ بيفتح في مشغل TunaTv (mpv)… اقفله عشان ترجع هنا. Opening in the bundled player…');
+  if (!window.tunaBridge || !window.tunaBridge.playExternal) {
+    playerError('Bundled player unavailable in this build.');
+    return;
+  }
+  const r = await window.tunaBridge.playExternal({ url, title: ctx.title, startAt });
+  if (r && r.ok) {
+    if (r.pos > 20) {
+      S.positions[key] = {
+        pos: r.pos, dur: (saved && saved.dur) || 0, ts: Date.now(),
+        item: { key: ctx.item.key, type: ctx.item.type, id: ctx.item.id,
+                title: ctx.item.title, poster: ctx.item.poster, ext: ctx.item.ext, url: ctx.item.url || '' }
+      };
+      store.set('positions', S.positions);
+    }
+    exitPlayer();
+  } else {
+    playerError('Could not start the bundled player (' + ((r && r.error) || 'unknown') + '). ' +
+      'مشغل MKV مش متاح في النسخة دي — حدّث TunaTv لآخر نسخة.');
+  }
 }
 function stopHls() {
   if (hls) { try { hls.destroy(); } catch (_) {} hls = null; }
@@ -701,8 +737,9 @@ video.addEventListener('ended', () => {
 });
 video.addEventListener('error', () => {
   if (!S.playCtx || hls) return;
-  playerError('Could not play this stream. It may be an unsupported format (MKV/AVI do not play in Chromium), ' +
-    'the channel may be offline, or the link expired. Press Back and try another title.');
+  const ctx = S.playCtx;
+  if (!ctx.live && !ctx._mpvTried) { ctx._mpvTried = true; playInMpv(ctx, ctx.url || ''); return; }
+  playerError('Could not play this stream. The channel may be offline, or the link expired. Press Back and try another title.');
 });
 $('btnPlayPause').addEventListener('click', () => video.paused ? video.play() : video.pause());
 $('btnPrevEp').addEventListener('click', () => stepEpisode(-1));

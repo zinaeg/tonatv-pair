@@ -1,0 +1,1 @@
+mpv.exe is downloaded into this folder by the GitHub Actions build workflow (shinchiro mpv-winbuild) and bundled via extraResources. This placeholder keeps local builds working without it; MKV playback needs the real mpv.exe from the release build.

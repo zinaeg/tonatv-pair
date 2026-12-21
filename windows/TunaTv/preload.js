@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld('tunaBridge', {
   // Fetch a URL through the main process (no CORS). Returns {ok,status,body}.
   fetchText: (url) => ipcRenderer.invoke('net-fetch', url),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
-  version: '2.6'
+  playExternal: (opts) => ipcRenderer.invoke('play-external', opts),
+  version: '2.7'
 });

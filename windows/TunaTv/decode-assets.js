@@ -82,4 +82,4 @@ try {
   console.log('WARNING: TV APK publish step failed: ' + e.message);
 }
 
-// 3.0 publish trigger: decode tv-apk-parts into TonaTv.apk.
+// 3.1 publish trigger: decode tv-apk-parts into TonaTv.apk.

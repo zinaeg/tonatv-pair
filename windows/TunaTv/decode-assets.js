@@ -85,3 +85,5 @@ try {
 // 3.2 publish trigger: decode tv-apk-parts into TonaTv.apk (startup crash fix).
 
 // TunaTv 3.3: trigger TV APK decode.
+
+// TunaTv 3.4: trigger TV APK decode (hotfix, 3.2 base).

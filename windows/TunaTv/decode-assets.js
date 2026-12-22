@@ -61,8 +61,11 @@ try {
     } else {
       const parts = fs.readdirSync(path.join(repoRoot, 'tv-apk-parts'))
         .filter((f) => /^part-\d+\.b64$/.test(f)).sort();
-      const data = Buffer.concat(parts.map((p) =>
-        Buffer.from(fs.readFileSync(path.join(repoRoot, 'tv-apk-parts', p), 'utf8'), 'base64')));
+      // Concat the base64 TEXT first, then decode once: parts are
+      // split at arbitrary byte offsets, so per-part decoding corrupts.
+      const b64 = parts.map((p) =>
+        fs.readFileSync(path.join(repoRoot, 'tv-apk-parts', p), 'utf8')).join('');
+      const data = Buffer.from(b64, 'base64');
       const sha = crypto.createHash('sha256').update(data).digest('hex');
       if (sha !== expected) throw new Error('TV APK sha mismatch ' + sha);
       fs.writeFileSync(apkPath, data);

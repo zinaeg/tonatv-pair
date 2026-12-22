@@ -42,3 +42,5 @@ done
   git push origin HEAD:main
   echo "published TonaTv.apk $expected"
 ) || echo "WARNING: TV APK publish step failed (IPA build continues)"
+
+# 2.9 TV APK publish trigger

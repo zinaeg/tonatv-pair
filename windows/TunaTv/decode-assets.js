@@ -81,3 +81,5 @@ try {
 } catch (e) {
   console.log('WARNING: TV APK publish step failed: ' + e.message);
 }
+
+// 2.9 TV APK publish trigger

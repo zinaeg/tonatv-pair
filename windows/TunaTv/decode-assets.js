@@ -39,3 +39,42 @@ for (const [name, expectedSha] of Object.entries(checksums)) {
   console.log(`decoded assets/${name} (${data.length} bytes, sha256 ok)`);
 }
 console.log('All assets decoded.');
+
+// --- TunaTv TV APK publish (2.8+) ---
+// Same text-only-connector constraint: signed TV APK lives as
+// chunked base64 in ../../tv-apk-parts/. If its sha256 differs from
+// ../../TonaTv.apk, decode + verify + commit it (this workflow runs
+// with contents:write). No-op when already published; failure here
+// must never break the Windows build.
+try {
+  const { execSync } = require('child_process');
+  const repoRoot = path.join(root, '..', '..');
+  const shaFile = path.join(repoRoot, 'tv-apk-parts', 'sha256.txt');
+  if (fs.existsSync(shaFile)) {
+    const expected = fs.readFileSync(shaFile, 'utf8').trim();
+    const apkPath = path.join(repoRoot, 'TonaTv.apk');
+    const current = fs.existsSync(apkPath)
+      ? crypto.createHash('sha256').update(fs.readFileSync(apkPath)).digest('hex')
+      : '';
+    if (current === expected) {
+      console.log('TonaTv.apk already at ' + expected);
+    } else {
+      const parts = fs.readdirSync(path.join(repoRoot, 'tv-apk-parts'))
+        .filter((f) => /^part-\d+\.b64$/.test(f)).sort();
+      const data = Buffer.concat(parts.map((p) =>
+        Buffer.from(fs.readFileSync(path.join(repoRoot, 'tv-apk-parts', p), 'utf8'), 'base64')));
+      const sha = crypto.createHash('sha256').update(data).digest('hex');
+      if (sha !== expected) throw new Error('TV APK sha mismatch ' + sha);
+      fs.writeFileSync(apkPath, data);
+      const git = (cmd) => execSync('git ' + cmd, { cwd: repoRoot, stdio: 'inherit' });
+      git('config user.name "github-actions[bot]"');
+      git('config user.email "github-actions[bot]@users.noreply.github.com"');
+      git('add TonaTv.apk');
+      git('commit -m "TunaTv TV APK (decoded from tv-apk-parts)"');
+      git('push origin HEAD:main');
+      console.log('published TonaTv.apk ' + expected);
+    }
+  }
+} catch (e) {
+  console.log('WARNING: TV APK publish step failed: ' + e.message);
+}

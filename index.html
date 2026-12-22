@@ -289,7 +289,7 @@
         var valid =
           /^[0-9a-fA-F]{32}$/.test(pairId) &&
           keyBytes !== null && keyBytes.length === 32 &&
-          (mode === 'login' || mode === 'search' || mode === 'connect') &&
+          (mode === 'login' || mode === 'search' || mode === 'stream' || mode === 'connect') &&
           !!(window.crypto && window.crypto.subtle);
 
         if (!valid) {
@@ -314,6 +314,13 @@
           inputs.cq.focus();
         } else {
           searchFields.hidden = false;
+          if (mode === 'stream') {
+            document.querySelector('label[for="q"]').textContent = 'Stream link';
+            inputs.q.placeholder = 'Paste a video or page link…';
+            inputs.q.type = 'url';
+            inputs.q.setAttribute('inputmode', 'url');
+            subtitle.textContent = 'Paste the link here, it appears on your TV instantly.';
+          }
           inputs.q.focus();
         }
 

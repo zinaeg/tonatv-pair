@@ -1,8 +1,8 @@
 {
-  "versionCode": 2,
-  "versionName": "2.0",
+  "versionCode": 3,
+  "versionName": "3.0",
   "apkUrl": "https://raw.githubusercontent.com/zinaeg/tonatv-pair/main/kitakito/Kitakito.apk.b64",
   "encoding": "base64",
-  "sha256": "d00e1bdbdde715ab4abd757678638c13ce95dd7d428c67ed12066683f722a4fd",
-  "notes": "تصميم احترافي جديد: منيوهات وسلة وطلب باللمس"
+  "sha256": "958ab71ebf6e3e2ff417aed415eb897ef6a7a98bcffa4dac99d1a588da3b4827",
+  "notes": "نقنقة 3.0: اسم ولوجو جديد، مطاعم وكافيهات بس، تصميم فاتح وصور حقيقية للأماكن والأصناف"
 }

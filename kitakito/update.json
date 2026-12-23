@@ -1,8 +1,8 @@
 {
-  "versionCode": 3,
-  "versionName": "3.0",
+  "versionCode": 4,
+  "versionName": "3.1",
   "apkUrl": "https://raw.githubusercontent.com/zinaeg/tonatv-pair/main/kitakito/Kitakito.apk.b64",
   "encoding": "base64",
-  "sha256": "72477d434cb39573709243224994dbef0c35e5c39e275bf0fec1c089722f8fb2",
-  "notes": "نقنقة 3.0: اسم ولوجو جديد، مطاعم وكافيهات بس، تصميم فاتح وصور حقيقية، الرجوع للصفحة السابقة، وكتابة العنوان بالتفصيل بعد اختيار المنطقة"
+  "sha256": "ecf720a755295de87d932a9a559c4391a4fb2d50042d864631db65e8dd73830e",
+  "notes": "نقنقة 3.1: نقنقة على مزاجك — رجوع المتاجر، ومطاعم جديدة منها الكشري والفول والطعمية"
 }

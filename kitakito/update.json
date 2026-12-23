@@ -1,8 +1,8 @@
 {
-  "versionCode": 9,
+  "versionCode": 10,
   "versionName": "3.6",
-  "apkUrl": "https://raw.githubusercontent.com/zinaeg/tonatv-pair/main/kitakito/Kitakito.apk.b64",
+  "apkUrl": "https://raw.githubusercontent.com/zinaeg/tonatv-pair/main/naqnaqa/Naqnaqa.apk.b64",
   "encoding": "base64",
-  "sha256": "decf369a2bc759cfd5165bc9dea69d908c76e263861292ff914149da532ae3bd",
+  "sha256": "4afbb157e97171774f27f6f99ebfe674cbd50c611be00c17c5ea73df48ac4320",
   "notes": "نقنقة 3.6: إصلاح أسماء مناطق التوصيل اللي كانت طالعة false"
 }

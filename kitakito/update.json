@@ -1,8 +1,8 @@
 {
-  "versionCode": 8,
-  "versionName": "3.5",
+  "versionCode": 9,
+  "versionName": "3.6",
   "apkUrl": "https://raw.githubusercontent.com/zinaeg/tonatv-pair/main/kitakito/Kitakito.apk.b64",
   "encoding": "base64",
-  "sha256": "8f0d216caafc76a4cfd1a30d2bb143e5b78a56c7988fe193727ce4cab73c911e",
-  "notes": "نقنقة 3.5: تصميم فاتح نضيف (اتجاه A)، عربي وإنجليزي، انترو، حلويات، وإصلاح وميض الإضافة"
+  "sha256": "decf369a2bc759cfd5165bc9dea69d908c76e263861292ff914149da532ae3bd",
+  "notes": "نقنقة 3.6: إصلاح أسماء مناطق التوصيل اللي كانت طالعة false"
 }

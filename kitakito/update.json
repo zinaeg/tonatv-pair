@@ -1,8 +1,8 @@
 {
-  "versionCode": 6,
-  "versionName": "3.3",
+  "versionCode": 7,
+  "versionName": "3.4",
   "apkUrl": "https://raw.githubusercontent.com/zinaeg/tonatv-pair/main/kitakito/Kitakito.apk.b64",
   "encoding": "base64",
-  "sha256": "926ed9a942b9891d79e17a171aef7f8bf7bc1c3650054ce3b8fe082ca0ca2f31",
-  "notes": "نقنقة 3.3: إصلاح وميض الشاشة عند الإضافة، تحسين التصميم، انترو نقنقة، ومحلات حلويات جديدة"
+  "sha256": "05e3cb30bc0ad8d619033c4b7142ad695faba47afa4b6dd8082d89bf7ad247be",
+  "notes": "نقنقة 3.4: عربي وإنجليزي — زرار تبديل لغة EN/عربي، مع إصلاح الوميض والانترو والحلويات"
 }

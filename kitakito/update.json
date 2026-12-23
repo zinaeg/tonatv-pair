@@ -1,8 +1,8 @@
 {
-  "versionCode": 5,
-  "versionName": "3.2",
+  "versionCode": 6,
+  "versionName": "3.3",
   "apkUrl": "https://raw.githubusercontent.com/zinaeg/tonatv-pair/main/kitakito/Kitakito.apk.b64",
   "encoding": "base64",
-  "sha256": "7a34bbcd06d53d6c34a6dc78df04fca238db2b3f266414f3f41efedb05d6af09",
-  "notes": "نقنقة 3.2: نقنقة على مزاجك — متاجر ومطاعم جديدة منها الكشري، وتعليم الأسعار غير الموثقة قيد المراجعة"
+  "sha256": "926ed9a942b9891d79e17a171aef7f8bf7bc1c3650054ce3b8fe082ca0ca2f31",
+  "notes": "نقنقة 3.3: إصلاح وميض الشاشة عند الإضافة، تحسين التصميم، انترو نقنقة، ومحلات حلويات جديدة"
 }

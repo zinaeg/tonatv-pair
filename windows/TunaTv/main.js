@@ -19,6 +19,10 @@ const VERSION = '3.9.5';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
+// 3.9.5 recovery: isolated clean profile. The 3.9.4 install left the
+// shared userData/lock in a state where even the old portable would
+// not open. Old data is NOT deleted; it stays in the old folder.
+try { app.setPath('userData', path.join(app.getPath('appData'), 'TunaTv-clean')); } catch (_) {}
 if (process.platform === 'win32') app.setAppUserModelId('com.abdelrahman.tunatv');
 
 // Poster image proxy scheme. Provider poster URLs are plain http, often

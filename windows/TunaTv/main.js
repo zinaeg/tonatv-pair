@@ -17,7 +17,7 @@ let autoUpdater = null;
 try { autoUpdater = require('electron-updater').autoUpdater; } catch (_) {}
 const dns = require('dns').promises;
 
-const VERSION = '3.9';
+const VERSION = '3.9.1';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');

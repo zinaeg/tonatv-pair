@@ -479,31 +479,8 @@ function renderHome() {
   wrap.innerHTML = '';
 
   const cwEntries = Object.entries(S.positions)
-    .filter(([, p]) => p.item && p.dur > 0 && p.pos > 30 && p.pos < p.dur * 0.95)
+    .filter(([, p]) => p.item && p.pos > 30 && (!p.dur || p.pos < p.dur * 0.95)) // mpv saves pos without dur; never hide those
     .sort((a, b) => b[1].ts - a[1].ts).slice(0, 20);
-  const heroItem = S.items.movies.find(m => m.poster) || S.items.series.find(m => m.poster);
-  if (heroItem) {
-    const hero = document.createElement('div');
-    hero.className = 'hero';
-    hero.innerHTML = '<div class="heroBg"></div><div class="heroShade"></div>' +
-      '<div class="heroBody"><div class="heroKicker">FEATURED</div>' +
-      '<div class="heroTitle" dir="auto"></div><div class="heroMeta"></div>' +
-      '<div class="heroBtns"><button class="primaryBtn heroPlay">▶ Play</button>' +
-      '<button class="ghostBtn heroInfo">More info</button></div></div>';
-    hero.querySelector('.heroBg').style.backgroundImage =
-      'url("' + posterSrc(heroItem.poster).replace(/"/g, '%22') + '")';
-    hero.querySelector('.heroTitle').textContent = heroItem.title;
-    hero.querySelector('.heroMeta').textContent =
-      [heroItem.year, heroItem.rating ? '★ ' + heroItem.rating : '',
-       heroItem.type === 'series' ? 'Series' : 'Movie'].filter(Boolean).join('  ·  ');
-    hero.querySelector('.heroPlay').addEventListener('click', () => {
-      if (heroItem.type === 'movies') play({ item: heroItem, live: false, episodes: null,
-        epIndex: -1, title: heroItem.title, url: itemUrl(heroItem) });
-      else openDetail(heroItem);
-    });
-    hero.querySelector('.heroInfo').addEventListener('click', () => openDetail(heroItem));
-    wrap.appendChild(hero);
-  }
   if (cwEntries.length) {
     const h = document.createElement('h2');
     h.className = 'rowTitle'; h.textContent = '▶ Continue Watching / كمّل مشاهدة';
@@ -526,6 +503,29 @@ function renderHome() {
       row.appendChild(card);
     });
     wrap.appendChild(h); wrap.appendChild(wrapRow(row));
+  }
+  const heroItem = S.items.movies.find(m => m.poster) || S.items.series.find(m => m.poster);
+  if (heroItem) {
+    const hero = document.createElement('div');
+    hero.className = 'hero';
+    hero.innerHTML = '<div class="heroBg"></div><div class="heroShade"></div>' +
+      '<div class="heroBody"><div class="heroKicker">FEATURED</div>' +
+      '<div class="heroTitle" dir="auto"></div><div class="heroMeta"></div>' +
+      '<div class="heroBtns"><button class="primaryBtn heroPlay">▶ Play</button>' +
+      '<button class="ghostBtn heroInfo">More info</button></div></div>';
+    hero.querySelector('.heroBg').style.backgroundImage =
+      'url("' + posterSrc(heroItem.poster).replace(/"/g, '%22') + '")';
+    hero.querySelector('.heroTitle').textContent = heroItem.title;
+    hero.querySelector('.heroMeta').textContent =
+      [heroItem.year, heroItem.rating ? '★ ' + heroItem.rating : '',
+       heroItem.type === 'series' ? 'Series' : 'Movie'].filter(Boolean).join('  ·  ');
+    hero.querySelector('.heroPlay').addEventListener('click', () => {
+      if (heroItem.type === 'movies') play({ item: heroItem, live: false, episodes: null,
+        epIndex: -1, title: heroItem.title, url: itemUrl(heroItem) });
+      else openDetail(heroItem);
+    });
+    hero.querySelector('.heroInfo').addEventListener('click', () => openDetail(heroItem));
+    wrap.appendChild(hero);
   }
   addRow(wrap, '📺 Recent Channels / آخر قنوات', S.recentLive.slice(0, 20));
   addRow(wrap, '⭐ My List', S.favorites.slice(0, 20).map(f => ({

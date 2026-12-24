@@ -11,7 +11,7 @@ const PC = require('../player-core');
 test('mpv args: only valid options, no --screen=current regression', () => {
   const args = PC.buildMpvArgs({
     url: 'http://example.com/movie/u/p/1.mkv', title: 'Film',
-    startAt: 120, watchDir: 'C:\\Users\\x\\mpv-watch-later'
+    startAt: 120, watchDir: 'C:\\Users\\x\\mpv-watch-later', scriptPath: 'C:\\Users\\x\\tunatv-player.lua'
   });
   assert.ok(!args.some((a) => a.startsWith('--screen=')), 'invalid --screen value must never return');
   assert.ok(args.includes('--fs-screen=current'));
@@ -19,8 +19,8 @@ test('mpv args: only valid options, no --screen=current regression', () => {
   assert.ok(args.includes('--no-config'), 'a stray user mpv.conf cannot break playback');
   assert.ok(args.includes('--fullscreen=yes'));
   assert.ok(args.includes('--osc=no'), 'mpv OSC off: no cache seekbar, one A bar only');
-  assert.ok(args.includes('--geometry=100%x100%+0+0'), 'mpv fills the screen');
-  assert.ok(args.includes('--autofit=100%x100%'));
+  assert.ok(!args.some((a) => a.startsWith('--geometry=100%')),
+    'true fullscreen, no geometry fight (taskbar visible in 3.9.2)');
   assert.ok(!args.some((a) => a.includes('slimbox')));
   assert.ok(args.includes('--start=120'));
   assert.equal(args[args.length - 2], '--');
@@ -194,4 +194,31 @@ test('mpv single A bar lua: controls, no cache readout, pop-up intact', () => {
   assert.match(lua, /cycle aid/);
   assert.match(lua, /quit-watch-later/);
   assert.match(lua, /add_key_binding\("p", "tunatv-popout"/);
+});
+
+test('mpv bar lua parses: no invalid escapes, true fullscreen (3.9.3 regression)', () => {
+  const lua = PC.MPV_PLAYER_LUA;
+  // 3.9.2 shipped Lua with invalid escapes (\{, \}, "\", \an, \p and a raw
+  // newline inside a format string): mpv rejected the whole script, and
+  // with --osc=no the user got NO control bar at all. Pin the fixed forms.
+  assert.ok(lua.includes('s:gsub("[\\\\{}]", "\\\\%0")'), 'esc uses a valid Lua pattern');
+  assert.ok(lua.includes('"{\\\\an7\\\\pos('), 'ASS tags are double-escaped in Lua source');
+  assert.ok(lua.includes('"{\\\\an%d\\\\pos('), 'text ASS tags double-escaped');
+  assert.ok(!lua.includes('gsub("{", "\\{")'), 'no invalid \{ escape form');
+  assert.ok(!/"\{\\an/.test(lua), 'no single-backslash ASS tag (Lua bell/invalid escape)');
+  assert.match(lua, /observe_property\("mouse-pos"/, 'bar returns on mouse move');
+  assert.match(lua, /register_event\("file-loaded"/, 'bar shows at playback start');
+  assert.match(lua, /add_timeout\(seconds or 3\.2/, 'bar auto-hides after a timeout');
+  const full = PC.buildMpvArgs({
+    url: 'http://example.com/a.mkv', title: 'F', scriptPath: 'C:\\u\\t.lua'
+  });
+  assert.ok(full.includes('--fullscreen=yes'), 'true fullscreen hides the taskbar');
+  assert.ok(full.includes('--osc=no'), 'single Lua bar, no mpv OSC');
+  assert.ok(!full.some((a) => a.startsWith('--geometry=100%')),
+    'no geometry fighting fullscreen (taskbar stayed visible in 3.9.2)');
+  assert.ok(!full.includes('--window-maximized=yes'), 'not a maximized window');
+  assert.ok(!full.some((a) => a.startsWith('--autofit=100%')), 'no autofit fight');
+  const noScript = PC.buildMpvArgs({ url: 'http://example.com/a.mkv', title: 'F' });
+  assert.ok(noScript.includes('--osc=yes'),
+    'if the Lua script cannot be written, mpv OSC remains as a fallback bar');
 });

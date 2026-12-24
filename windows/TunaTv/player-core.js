@@ -76,11 +76,11 @@
       '--force-media-title=' + title,
       '--force-window=yes',
       '--save-position-on-quit',
-      // 3.9.2: ONE player only. mpv's own OSC is OFF (it drew the
+      // 3.9.3: ONE player only. mpv's own OSC is OFF (it drew the
       // cache seekbar inside a windowed mpv over the app's glass
       // bar — two players, two times). The bundled Lua script draws the
       // single TunaTv A glass bar inside the fullscreen mpv window.
-      '--osc=no',
+      opts.scriptPath ? '--osc=no' : '--osc=yes',
       '--osd-level=1',
       '--osd-bar=no',
       '--osd-font=Segoe UI',
@@ -108,11 +108,10 @@
       args.push('--ontop=yes', '--border=yes',
         '--geometry=520x293-24-24', '--autofit-larger=520x293');
     } else {
-      // Fill the whole screen: fullscreen + explicit 100% geometry/autofit
-      // so mpv can never sit as a small window over the app again.
-      args.push('--border=no', '--fullscreen=yes',
-        '--geometry=100%x100%+0+0', '--autofit=100%x100%',
-        '--window-maximized=yes');
+      // 3.9.3: TRUE fullscreen only. The 3.9.2 geometry/autofit/
+      // window-maximized combo fought fullscreen on the user's PC and
+      // left a maximized window with the Windows taskbar visible.
+      args.push('--border=no', '--fullscreen=yes');
     }
     if (opts.scriptPath) args.push('--script=' + opts.scriptPath);
     if (opts.watchDir) args.splice(5, 0, '--watch-later-directory=' + opts.watchDir);
@@ -237,205 +236,205 @@
   // seekbar), handles click/seek/volume/CC/audio/sleep/pop-up/fullscreen,
   // and P toggles the small always-on-top pop-up without restarting.
   // Written to userData by main.
-  var MPV_PLAYER_LUA = [
-    "-- TunaTv single-player bar (3.9.2): mpv OSC is disabled; this script",
-    "-- draws the ONE TunaTv A glass control bar inside the fullscreen mpv",
-    "-- window. No second time, no window-in-window.",
-    "local overlay = mp.create_osd_overlay(\"ass-events\")",
-    "local visible = true",
-    "local hide_timer = nil",
-    "local popout = false",
-    "local sleep_mins = 0",
-    "local sleep_timer = nil",
-    "",
-    "local function esc(s)",
-    "  s = tostring(s or \"\")",
-    "  s = s:gsub(\"\\\", \"\\\\\"):gsub(\"{\", \"\\{\"):gsub(\"}\", \"\\}\")",
-    "  return s",
-    "end",
-    "local function fmt(t)",
-    "  t = math.max(0, math.floor(tonumber(t) or 0))",
-    "  local h = math.floor(t / 3600)",
-    "  local m = math.floor((t % 3600) / 60)",
-    "  local s = t % 60",
-    "  if h > 0 then return string.format(\"%d:%02d:%02d\", h, m, s) end",
-    "  return string.format(\"%d:%02d\", m, s)",
-    "end",
-    "local function dims()",
-    "  local d = mp.get_property_native(\"osd-dimensions\") or {}",
-    "  return math.max(640, d.w or 1280), math.max(360, d.h or 720)",
-    "end",
-    "local function layout()",
-    "  local w, h = dims()",
-    "  local bw = math.min(w - 48, 1760)",
-    "  local bx = (w - bw) / 2",
-    "  local bh = 92",
-    "  local by = h - bh - 26",
-    "  return w, h, bx, by, bw, bh",
-    "end",
-    "local function rect(x, y, w, h, color, alpha)",
-    "  return string.format(",
-    "    \"{\\an7\\pos(%.0f,%.0f)\\bord0\\shad0\\1c&H%s&\\1a&H%02X&\\p1}m 0 0 l %.0f 0 l %.0f %.0f l 0 %.0f{\\p0}\n\",",
-    "    x, y, color, alpha or 0, w, w, h, h)",
-    "end",
-    "local function text(x, y, size, color, s, align)",
-    "  return string.format(",
-    "    \"{\\an%d\\pos(%.0f,%.0f)\\fnSegoe UI\\fs%d\\bord1\\3c&H101013&\\shad0\\1c&H%s&}%s\n\",",
-    "    align or 7, x, y, size, color, esc(s))",
-    "end",
-    "local function draw()",
-    "  local w, h, bx, by, bw, bh = layout()",
-    "  overlay.res_x = w",
-    "  overlay.res_y = h",
-    "  if not visible then",
-    "    overlay.data = \"\"",
-    "    overlay:update()",
-    "    return",
-    "  end",
-    "  local pos = mp.get_property_number(\"time-pos\", 0) or 0",
-    "  local dur = mp.get_property_number(\"duration\", 0) or 0",
-    "  local paused = mp.get_property_bool(\"pause\", false)",
-    "  local vol = mp.get_property_number(\"volume\", 100) or 100",
-    "  local muted = mp.get_property_bool(\"mute\", false)",
-    "  local title = mp.get_property(\"media-title\", \"TunaTv\") or \"TunaTv\"",
-    "  local frac = (dur > 0) and math.min(1, math.max(0, pos / dur)) or 0",
-    "  local seek_x, seek_w = bx + 28, bw - 56",
-    "  local seek_y = by + 20",
-    "  local cy = by + 58",
-    "  local a = {}",
-    "  -- Title strip (same glass theme, part of the same single player)",
-    "  a[#a + 1] = rect(0, 0, w, 76, \"101013\", 70)",
-    "  a[#a + 1] = text(34, 16, 34, \"F4F0F7\", \"<\", 7)",
-    "  a[#a + 1] = text(78, 20, 25, \"F4F0F7\", title, 7)",
-    "  -- Floating A glass bar",
-    "  a[#a + 1] = rect(bx, by, bw, bh, \"131013\", 42)",
-    "  a[#a + 1] = rect(bx, by, bw, 2, \"8C2CEC\", 30) -- pink-red top edge (BGR)",
-    "  -- Seek track + red progress + knob (the only seek/time in the window)",
-    "  a[#a + 1] = rect(seek_x, seek_y, seek_w, 6, \"4A444A\", 20)",
-    "  a[#a + 1] = rect(seek_x, seek_y, seek_w * frac, 6, \"2B2BE8\", 0)",
-    "  a[#a + 1] = rect(seek_x + seek_w * frac - 7, seek_y - 5, 14, 16, \"FFFFFF\", 0)",
-    "  -- Left controls: play, volume",
-    "  a[#a + 1] = text(bx + 30, cy - 17, 30, \"FFFFFF\", paused and \"▶\" or \"❚❚\", 7)",
-    "  a[#a + 1] = text(bx + 92, cy - 15, 25, \"FFFFFF\", muted and \"🔇\" or \"🔊\", 7)",
-    "  a[#a + 1] = rect(bx + 140, cy - 3, 110, 6, \"4A444A\", 20)",
-    "  a[#a + 1] = rect(bx + 140, cy - 3, 110 * math.min(1, vol / 100), 6, \"2B2BE8\", 0)",
-    "  -- The single current / total time",
-    "  local tim = (dur > 0) and (fmt(pos) .. \" / \" .. fmt(dur)) or \"LIVE\"",
-    "  a[#a + 1] = text(bx + 276, cy - 14, 23, \"F4F0F7\", tim, 7)",
-    "  -- Right controls: CC, audio, sleep, pop-up, fullscreen",
-    "  local rx = bx + bw - 30",
-    "  a[#a + 1] = text(rx, cy - 15, 24, \"FFFFFF\", \"⛶\", 9)",
-    "  a[#a + 1] = text(rx - 62, cy - 15, 24, \"FFFFFF\", \"◱\", 9)",
-    "  a[#a + 1] = text(rx - 124, cy - 15, 24, sleep_mins > 0 and \"4BB9C9\" or \"FFFFFF\", \"☾\", 9)",
-    "  a[#a + 1] = text(rx - 186, cy - 15, 24, \"FFFFFF\", \"♪\", 9)",
-    "  a[#a + 1] = text(rx - 248, cy - 14, 21, \"FFFFFF\", \"CC\", 9)",
-    "  overlay.data = table.concat(a)",
-    "  overlay:update()",
-    "end",
-    "local function poke()",
-    "  visible = true",
-    "  draw()",
-    "  if hide_timer then hide_timer:kill() end",
-    "  hide_timer = mp.add_timeout(3.2, function()",
-    "    if not mp.get_property_bool(\"pause\", false) then",
-    "      visible = false",
-    "      draw()",
-    "    end",
-    "  end)",
-    "end",
-    "local function toggle_popout()",
-    "  popout = not popout",
-    "  if popout then",
-    "    mp.set_property_bool(\"fullscreen\", false)",
-    "    mp.set_property_bool(\"ontop\", true)",
-    "    mp.set_property_bool(\"border\", true)",
-    "    pcall(mp.set_property, \"geometry\", \"520x293-24-24\")",
-    "  else",
-    "    mp.set_property_bool(\"ontop\", false)",
-    "    mp.set_property_bool(\"border\", false)",
-    "    mp.set_property_bool(\"fullscreen\", true)",
-    "    pcall(mp.set_property, \"geometry\", \"100%x100%+0+0\")",
-    "  end",
-    "  poke()",
-    "end",
-    "local function cycle_sleep()",
-    "  local steps = {0, 15, 30, 60}",
-    "  local idx = 1",
-    "  for i, v in ipairs(steps) do if v == sleep_mins then idx = i end end",
-    "  sleep_mins = steps[(idx % #steps) + 1]",
-    "  if sleep_timer then sleep_timer:kill(); sleep_timer = nil end",
-    "  if sleep_mins > 0 then",
-    "    sleep_timer = mp.add_timeout(sleep_mins * 60, function()",
-    "      mp.set_property_bool(\"pause\", true)",
-    "      poke()",
-    "    end)",
-    "    mp.osd_message(\"Sleep timer: \" .. sleep_mins .. \" min\", 2)",
-    "  else",
-    "    mp.osd_message(\"Sleep timer: off\", 2)",
-    "  end",
-    "  poke()",
-    "end",
-    "local function on_click()",
-    "  local mx, my = mp.get_mouse_pos()",
-    "  if not visible then poke(); return end",
-    "  local w, h, bx, by, bw, bh = layout()",
-    "  local seek_x, seek_w, seek_y = bx + 28, bw - 56, by + 20",
-    "  local cy = by + 58",
-    "  local dur = mp.get_property_number(\"duration\", 0) or 0",
-    "  if my < 76 and mx < 76 then",
-    "    mp.command(\"quit-watch-later\")",
-    "  elseif my >= seek_y - 12 and my <= seek_y + 18 and mx >= seek_x and mx <= seek_x + seek_w and dur > 0 then",
-    "    mp.set_property_number(\"time-pos\", dur * (mx - seek_x) / seek_w)",
-    "  elseif my >= by and my <= by + bh and mx >= bx + 18 and mx <= bx + 82 then",
-    "    mp.command(\"cycle pause\")",
-    "  elseif my >= by and my <= by + bh and mx >= bx + 82 and mx <= bx + 136 then",
-    "    mp.command(\"cycle mute\")",
-    "  elseif my >= by and my <= by + bh and mx >= bx + 136 and mx <= bx + 260 then",
-    "    mp.set_property_number(\"volume\", 100 * (mx - (bx + 140)) / 110)",
-    "    mp.set_property_bool(\"mute\", false)",
-    "  elseif my >= by and my <= by + bh and mx >= bx + bw - 292 and mx <= bx + bw - 232 then",
-    "    mp.command(\"cycle sid\")",
-    "  elseif my >= by and my <= by + bh and mx >= bx + bw - 230 and mx <= bx + bw - 170 then",
-    "    mp.command(\"cycle aid\")",
-    "  elseif my >= by and my <= by + bh and mx >= bx + bw - 168 and mx <= bx + bw - 108 then",
-    "    cycle_sleep()",
-    "  elseif my >= by and my <= by + bh and mx >= bx + bw - 106 and mx <= bx + bw - 46 then",
-    "    toggle_popout()",
-    "  elseif my >= by and my <= by + bh and mx >= bx + bw - 44 then",
-    "    mp.command(\"cycle fullscreen\")",
-    "  elseif my < by then",
-    "    mp.command(\"cycle pause\")",
-    "  end",
-    "  poke()",
-    "end",
-    "mp.add_key_binding(\"MBTN_LEFT\", \"tunatv-click\", on_click)",
-    "mp.add_key_binding(\"MBTN_LEFT_DBL\", \"tunatv-dbl\", function()",
-    "  mp.command(\"cycle fullscreen\"); poke()",
-    "end)",
-    "mp.add_key_binding(\"WHEEL_UP\", \"tunatv-vol-up\", function()",
-    "  mp.command(\"add volume 5\"); poke()",
-    "end)",
-    "mp.add_key_binding(\"WHEEL_DOWN\", \"tunatv-vol-down\", function()",
-    "  mp.command(\"add volume -5\"); poke()",
-    "end)",
-    "mp.add_key_binding(\"p\", \"tunatv-popout\", toggle_popout)",
-    "mp.add_key_binding(\"P\", \"tunatv-popout-shift\", toggle_popout)",
-    "mp.add_key_binding(\"ESC\", \"tunatv-back\", function()",
-    "  if mp.get_property_bool(\"fullscreen\", false) and not popout then",
-    "    mp.command(\"quit-watch-later\")",
-    "  else",
-    "    toggle_popout()",
-    "  end",
-    "end)",
-    "mp.observe_property(\"mouse-pos\", \"native\", function() poke() end)",
-    "mp.observe_property(\"time-pos\", \"number\", function() if visible then draw() end end)",
-    "mp.observe_property(\"pause\", \"bool\", function() poke() end)",
-    "mp.observe_property(\"duration\", \"number\", function() draw() end)",
-    "mp.observe_property(\"osd-dimensions\", \"native\", function() draw() end)",
-    "mp.register_event(\"file-loaded\", poke)",
-    "poke()",
-    ''
-  ].join('\n');
+  var MPV_PLAYER_LUA = String.raw`-- TunaTv single-player bar (3.9.3): mpv OSC is disabled; this script
+-- draws the ONE TunaTv A glass control bar inside the fullscreen mpv
+-- window. No second time, no window-in-window.
+local overlay = mp.create_osd_overlay("ass-events")
+local visible = true
+local hide_timer = nil
+local popout = false
+local sleep_mins = 0
+local sleep_timer = nil
+
+local function esc(s)
+  s = tostring(s or "")
+  s = s:gsub("[\\{}]", "\\%0")
+  return s
+end
+local function fmt(t)
+  t = math.max(0, math.floor(tonumber(t) or 0))
+  local h = math.floor(t / 3600)
+  local m = math.floor((t % 3600) / 60)
+  local s = t % 60
+  if h > 0 then return string.format("%d:%02d:%02d", h, m, s) end
+  return string.format("%d:%02d", m, s)
+end
+local function dims()
+  local d = mp.get_property_native("osd-dimensions") or {}
+  return math.max(640, d.w or 1280), math.max(360, d.h or 720)
+end
+local function layout()
+  local w, h = dims()
+  local bw = math.min(w - 48, 1760)
+  local bx = (w - bw) / 2
+  local bh = 92
+  local by = h - bh - 26
+  return w, h, bx, by, bw, bh
+end
+local function rect(x, y, w, h, color, alpha)
+  return string.format(
+    "{\\an7\\pos(%.0f,%.0f)\\bord0\\shad0\\1c&H%s&\\1a&H%02X&\\p1}m 0 0 l %.0f 0 l %.0f %.0f l 0 %.0f{\\p0}\n",
+    x, y, color, alpha or 0, w, w, h, h)
+end
+local function text(x, y, size, color, s, align)
+  return string.format(
+    "{\\an%d\\pos(%.0f,%.0f)\\fnSegoe UI\\fs%d\\bord1\\3c&H101013&\\shad0\\1c&H%s&}%s\n",
+    align or 7, x, y, size, color, esc(s))
+end
+local function draw()
+  local w, h, bx, by, bw, bh = layout()
+  overlay.res_x = w
+  overlay.res_y = h
+  if not visible then
+    overlay.data = ""
+    overlay:update()
+    return
+  end
+  local pos = mp.get_property_number("time-pos", 0) or 0
+  local dur = mp.get_property_number("duration", 0) or 0
+  local paused = mp.get_property_bool("pause", false)
+  local vol = mp.get_property_number("volume", 100) or 100
+  local muted = mp.get_property_bool("mute", false)
+  local title = mp.get_property("media-title", "TunaTv") or "TunaTv"
+  local frac = (dur > 0) and math.min(1, math.max(0, pos / dur)) or 0
+  local seek_x, seek_w = bx + 28, bw - 56
+  local seek_y = by + 20
+  local cy = by + 58
+  local a = {}
+  -- Title strip (same glass theme, part of the same single player)
+  a[#a + 1] = rect(0, 0, w, 76, "101013", 70)
+  a[#a + 1] = text(34, 16, 34, "F4F0F7", "<", 7)
+  a[#a + 1] = text(78, 20, 25, "F4F0F7", title, 7)
+  -- Floating A glass bar
+  a[#a + 1] = rect(bx, by, bw, bh, "131013", 42)
+  a[#a + 1] = rect(bx, by, bw, 2, "8C2CEC", 30) -- pink-red top edge (BGR)
+  -- Seek track + red progress + knob (the only seek/time in the window)
+  a[#a + 1] = rect(seek_x, seek_y, seek_w, 6, "4A444A", 20)
+  a[#a + 1] = rect(seek_x, seek_y, seek_w * frac, 6, "2B2BE8", 0)
+  a[#a + 1] = rect(seek_x + seek_w * frac - 7, seek_y - 5, 14, 16, "FFFFFF", 0)
+  -- Left controls: play, volume
+  a[#a + 1] = text(bx + 30, cy - 17, 30, "FFFFFF", paused and "▶" or "❚❚", 7)
+  a[#a + 1] = text(bx + 92, cy - 15, 25, "FFFFFF", muted and "🔇" or "🔊", 7)
+  a[#a + 1] = rect(bx + 140, cy - 3, 110, 6, "4A444A", 20)
+  a[#a + 1] = rect(bx + 140, cy - 3, 110 * math.min(1, vol / 100), 6, "2B2BE8", 0)
+  -- The single current / total time
+  local tim = (dur > 0) and (fmt(pos) .. " / " .. fmt(dur)) or "LIVE"
+  a[#a + 1] = text(bx + 276, cy - 14, 23, "F4F0F7", tim, 7)
+  -- Right controls: CC, audio, sleep, pop-up, fullscreen
+  local rx = bx + bw - 30
+  a[#a + 1] = text(rx, cy - 15, 24, "FFFFFF", "⛶", 9)
+  a[#a + 1] = text(rx - 62, cy - 15, 24, "FFFFFF", "◱", 9)
+  a[#a + 1] = text(rx - 124, cy - 15, 24, sleep_mins > 0 and "4BB9C9" or "FFFFFF", "☾", 9)
+  a[#a + 1] = text(rx - 186, cy - 15, 24, "FFFFFF", "♪", 9)
+  a[#a + 1] = text(rx - 248, cy - 14, 21, "FFFFFF", "CC", 9)
+  overlay.data = table.concat(a)
+  overlay:update()
+end
+local function poke(seconds)
+  visible = true
+  draw()
+  if hide_timer then hide_timer:kill() end
+  hide_timer = mp.add_timeout(seconds or 3.2, function()
+    if not mp.get_property_bool("pause", false) then
+      visible = false
+      draw()
+    end
+  end)
+end
+local function toggle_popout()
+  popout = not popout
+  if popout then
+    mp.set_property_bool("fullscreen", false)
+    mp.set_property_bool("ontop", true)
+    mp.set_property_bool("border", true)
+    pcall(mp.set_property, "geometry", "520x293-24-24")
+  else
+    mp.set_property_bool("ontop", false)
+    mp.set_property_bool("border", false)
+    mp.set_property_bool("fullscreen", true)
+  end
+  poke()
+end
+local function cycle_sleep()
+  local steps = {0, 15, 30, 60}
+  local idx = 1
+  for i, v in ipairs(steps) do if v == sleep_mins then idx = i end end
+  sleep_mins = steps[(idx % #steps) + 1]
+  if sleep_timer then sleep_timer:kill(); sleep_timer = nil end
+  if sleep_mins > 0 then
+    sleep_timer = mp.add_timeout(sleep_mins * 60, function()
+      mp.set_property_bool("pause", true)
+      poke()
+    end)
+    mp.osd_message("Sleep timer: " .. sleep_mins .. " min", 2)
+  else
+    mp.osd_message("Sleep timer: off", 2)
+  end
+  poke()
+end
+local function on_click()
+  local mx, my = mp.get_mouse_pos()
+  if not visible then poke(); return end
+  local w, h, bx, by, bw, bh = layout()
+  local seek_x, seek_w, seek_y = bx + 28, bw - 56, by + 20
+  local cy = by + 58
+  local dur = mp.get_property_number("duration", 0) or 0
+  if my < 76 and mx < 76 then
+    mp.command("quit-watch-later")
+  elseif my >= seek_y - 12 and my <= seek_y + 18 and mx >= seek_x and mx <= seek_x + seek_w and dur > 0 then
+    mp.set_property_number("time-pos", dur * (mx - seek_x) / seek_w)
+  elseif my >= by and my <= by + bh and mx >= bx + 18 and mx <= bx + 82 then
+    mp.command("cycle pause")
+  elseif my >= by and my <= by + bh and mx >= bx + 82 and mx <= bx + 136 then
+    mp.command("cycle mute")
+  elseif my >= by and my <= by + bh and mx >= bx + 136 and mx <= bx + 260 then
+    mp.set_property_number("volume", 100 * (mx - (bx + 140)) / 110)
+    mp.set_property_bool("mute", false)
+  elseif my >= by and my <= by + bh and mx >= bx + bw - 292 and mx <= bx + bw - 232 then
+    mp.command("cycle sid")
+  elseif my >= by and my <= by + bh and mx >= bx + bw - 230 and mx <= bx + bw - 170 then
+    mp.command("cycle aid")
+  elseif my >= by and my <= by + bh and mx >= bx + bw - 168 and mx <= bx + bw - 108 then
+    cycle_sleep()
+  elseif my >= by and my <= by + bh and mx >= bx + bw - 106 and mx <= bx + bw - 46 then
+    toggle_popout()
+  elseif my >= by and my <= by + bh and mx >= bx + bw - 44 then
+    mp.command("cycle fullscreen")
+  elseif my < by then
+    mp.command("cycle pause")
+  end
+  poke()
+end
+mp.add_key_binding("MBTN_LEFT", "tunatv-click", on_click)
+mp.add_key_binding("MBTN_LEFT_DBL", "tunatv-dbl", function()
+  mp.command("cycle fullscreen"); poke()
+end)
+mp.add_key_binding("WHEEL_UP", "tunatv-vol-up", function()
+  mp.command("add volume 5"); poke()
+end)
+mp.add_key_binding("WHEEL_DOWN", "tunatv-vol-down", function()
+  mp.command("add volume -5"); poke()
+end)
+mp.add_key_binding("p", "tunatv-popout", toggle_popout)
+mp.add_key_binding("P", "tunatv-popout-shift", toggle_popout)
+mp.add_key_binding("ESC", "tunatv-back", function()
+  if mp.get_property_bool("fullscreen", false) and not popout then
+    mp.command("quit-watch-later")
+  else
+    toggle_popout()
+  end
+end)
+mp.observe_property("mouse-pos", "native", function() poke() end)
+mp.observe_property("time-pos", "number", function() if visible then draw() end end)
+mp.observe_property("pause", "bool", function() poke() end)
+mp.observe_property("duration", "number", function() draw() end)
+mp.observe_property("osd-dimensions", "native", function() draw() end)
+mp.register_event("file-loaded", function() poke(5) end)
+mp.observe_property("fullscreen", "bool", function() poke(5) end)
+poke(5)
+mp.add_timeout(0.6, function() poke(5) end)
+mp.add_timeout(2, function() if visible then draw() end end)
+`;
   var MPV_POPOUT_LUA = MPV_PLAYER_LUA;
 
   return {

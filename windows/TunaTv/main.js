@@ -15,7 +15,7 @@ const playerCore = require('./player-core');
 const posterCore = require('./poster-core');
 const dns = require('dns').promises;
 
-const VERSION = '3.9.4';
+const VERSION = '3.9.5';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
@@ -163,18 +163,9 @@ if (helperArg) {
 
 let mainWindow = null;
 
-// Single instance: second launch focuses the existing window.
-const gotLock = helperArg ? true : app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
-} else {
-  app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
-  });
-}
+// 3.9.5 recovery: NO single-instance lock. A hidden zombie process
+// from the old portable/NSIS install held the lock, so every new
+// launch quit instantly and the app 'did not open at all'.
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -197,7 +188,7 @@ function createWindow() {
     } : {}),
     icon: path.join(__dirname, 'assets', 'icon.png'),
     autoHideMenuBar: true,
-    show: false,
+    show: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
@@ -215,6 +206,7 @@ function createWindow() {
   mainWindow.setMenuBarVisibility(false);
   mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  setTimeout(() => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show(); }, 3000);
 
   // External links (e.g. YouTube trailer) open in the system browser.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -542,7 +534,7 @@ ipcMain.handle('apply-update', async (event) => {
   const updatesDir = path.join(app.getPath('userData'), 'updates');
   try { fs.mkdirSync(updatesDir, { recursive: true }); } catch (_) {}
   const tmpExe = path.join(updatesDir,
-    'TunaTv-Setup-' + pendingUpdate.version + '-' + process.pid + '-' + Date.now() + '.exe');
+    'TunaTv-portable-' + pendingUpdate.version + '-' + process.pid + '-' + Date.now() + '.exe');
   try {
     send(0, 'download');
     const resp = await net.fetch(pendingUpdate.url, {
@@ -607,7 +599,7 @@ ipcMain.handle('apply-update', async (event) => {
       const done = (v) => { if (!settled) { settled = true; resolve(v); } };
       let child;
       try {
-        child = spawn(tmpExe, ['/S', '--force-run'],
+        child = spawn(tmpExe, [],
           { detached: true, stdio: 'ignore', windowsHide: true });
       } catch (e) { logLine('installer spawn threw: ' + String(e && e.message || e)); done(false); return; }
       child.once('spawn', () => { child.unref(); logLine('installer spawned pid=' + child.pid); done(true); });

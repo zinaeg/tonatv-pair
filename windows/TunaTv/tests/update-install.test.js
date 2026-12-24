@@ -321,10 +321,11 @@ test('3.9.4 update path is installer-only, no electron-updater', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   assert.ok(!main.includes("require('electron-updater')"));
   assert.ok(!main.includes('checkForUpdates'));
-  assert.ok(main.includes("spawn(tmpExe, ['/S', '--force-run']"));
+  assert.ok(main.includes('spawn(tmpExe, []'));
   assert.ok(main.includes('installer-spawn-failed'));
   assert.ok(main.includes("'update.log'"));
-  assert.equal(pkg.build.artifactName, 'TunaTv-Setup.exe');
+  assert.equal(pkg.build.artifactName, 'TunaTv-portable.exe');
+  assert.ok(!main.includes('requestSingleInstanceLock'));
   assert.ok(!pkg.dependencies || !pkg.dependencies['electron-updater']);
   // Version consistency: main VERSION must equal package version
   // (3.9.3 shipped with VERSION 3.9.2, so it always offered itself).

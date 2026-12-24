@@ -1,8 +1,0 @@
-{
-  "versionCode": 3,
-  "versionName": "2.1",
-  "apkUrl": "https://raw.githubusercontent.com/zinaeg/tonatv-pair/main/atrox/Atrox.apk.b64",
-  "encoding": "base64",
-  "sha256": "889e9e6543b92da888a9a0dd7cf22c629b67bfc5068a086376d85c95575be89e",
-  "notes": "Atrox 2.1: Muse (Meta) provider backup with auto-switch when Gemini quota runs out. Add your Muse key in Settings."
-}

@@ -119,6 +119,8 @@ function toggleFav(item) {
 function show(viewId) {
   ['loginView', 'appView', 'detailView', 'playerView', 'settingsView'].forEach(v =>
     $(v).classList.toggle('hidden', v !== viewId));
+  // Lets CSS place the window drag strip / title-bar spacing per view.
+  if (document.body) document.body.dataset.view = viewId;
 }
 function loginError(msg) {
   const e = $('loginError');
@@ -246,7 +248,8 @@ function mapXtreamItem(type, raw) {
   return {
     key: itemKey(type, id), type, id,
     title: raw.name || 'Untitled',
-    poster: raw.stream_icon || raw.cover || '',
+    poster: window.TunaPosterCore ? TunaPosterCore.pickPoster(raw)
+      : (raw.stream_icon || raw.cover || ''),
     catId: String(raw.category_id == null ? '' : raw.category_id),
     rating: raw.rating ? String(raw.rating) : '',
     year: raw.year || (raw.releaseDate ? String(raw.releaseDate).slice(0, 4) : ''),
@@ -303,13 +306,69 @@ $('catPanelClose').addEventListener('click', closeCats);
 
 // ---------- rendering ----------
 
-// Poster URLs from the provider are plain http / hotlink-protected and fail
-// when loaded directly from this file:// page. Route them through the main
-// process image proxy (tunatv-img://) which fetches with proper headers.
-function posterSrc(url) {
+// Poster URLs from the provider are plain http / hotlink-protected /
+// messy (spaces, Arabic filenames, relative paths) and fail when loaded
+// directly from this file:// page — that left clapper placeholders on
+// almost every card. Normalise with poster-core (relative paths resolve
+// against the user's own server) and route through the main-process
+// image proxy (tunatv-img://), which retries with Referer / other
+// scheme under a hard timeout. If the proxy still fails, the <img>
+// retries once fresh, then once direct, and only then gives up to the
+// clapper fallback (poster genuinely missing at the source).
+function normalizedPoster(url) {
   if (!url) return '';
-  if (/^https?:\/\//i.test(url)) return 'tunatv-img://img/?u=' + encodeURIComponent(url);
-  return url;
+  if (window.TunaPosterCore) return TunaPosterCore.normalizePosterUrl(url, S.server);
+  return /^https?:\/\//i.test(url) ? url : '';
+}
+function posterSrc(url) {
+  const u = normalizedPoster(url);
+  if (!u) return '';
+  if (/^data:image\//i.test(u)) return u;
+  return 'tunatv-img://img/?u=' + encodeURIComponent(u);
+}
+function posterImgHtml(url) {
+  const u = normalizedPoster(url);
+  if (!u) return '';
+  return '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" alt=""' +
+    ' data-poster="' + esc(u) + '" data-stage="0" src="' +
+    esc(/^data:image\//i.test(u) ? u : 'tunatv-img://img/?u=' + encodeURIComponent(u)) + '">';
+}
+// One delegated handler for every poster <img> (cards, What's new, detail).
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (!img || img.tagName !== 'IMG' || !img.dataset || !img.dataset.poster) return;
+  const u = img.dataset.poster;
+  const stage = Number(img.dataset.stage || 0);
+  if (stage === 0) {
+    img.dataset.stage = '1';
+    setTimeout(() => {
+      if (img.isConnected) {
+        img.src = 'tunatv-img://img/?fresh=1&u=' + encodeURIComponent(u);
+      }
+    }, 1200);
+  } else if (stage === 1) {
+    img.dataset.stage = '2';
+    img.src = u; // last resort: direct (webSecurity is off for streams)
+  } else {
+    img.dataset.stage = '3';
+    if (img.id === 'detailPoster') img.style.visibility = 'hidden';
+    else img.remove(); // clapper fallback underneath shows through
+  }
+}, true);
+document.addEventListener('load', (e) => {
+  const img = e.target;
+  if (img && img.tagName === 'IMG' && img.dataset && img.dataset.poster) {
+    img.classList.add('posterLoaded');
+    if (img.id === 'detailPoster') img.style.visibility = '';
+  }
+}, true);
+function setDetailPoster(url) {
+  const img = $('detailPoster');
+  const u = normalizedPoster(url);
+  img.dataset.poster = u;
+  img.dataset.stage = '0';
+  img.style.visibility = u ? '' : 'hidden';
+  img.src = u ? posterSrc(u) : '';
 }
 function posterHtml(item) {
   const chip = item.type === 'live' ? '<span class="chip live">LIVE</span>'
@@ -319,9 +378,7 @@ function posterHtml(item) {
   const bar = pos && pos.dur > 0 && pos.pos > 30 && pos.pos < pos.dur * 0.95
     ? '<div class="progressTrack"><div class="progressFill" style="width:' +
       Math.min(100, Math.round(pos.pos / pos.dur * 100)) + '%"></div></div>' : '';
-  const img = item.poster
-    ? '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' + esc(posterSrc(item.poster)) + '" alt="" onerror="this.remove()">'
-    : '';
+  const img = posterImgHtml(item.poster);
   return '<div class="posterWrap"><div class="posterFallback">' +
     (item.type === 'live' ? '📺' : item.type === 'series' ? '🍿' : '🎬') + '</div>' +
     img + chip + '<span class="quickPlay">▶</span></div>' +
@@ -468,7 +525,7 @@ function renderHome() {
       card.addEventListener('click', () => resumeItem(it), true);
       row.appendChild(card);
     });
-    wrap.appendChild(h); wrap.appendChild(row);
+    wrap.appendChild(h); wrap.appendChild(wrapRow(row));
   }
   addRow(wrap, '📺 Recent Channels / آخر قنوات', S.recentLive.slice(0, 20));
   addRow(wrap, '⭐ My List', S.favorites.slice(0, 20).map(f => ({
@@ -484,6 +541,85 @@ function renderHome() {
   const first = S.items.movies[0] || S.items.series[0];
   if (first) setBackdrop(first.poster);
 }
+
+// ---------- content rows: elegant arrows, wheel, drag (3.8) ----------
+// The native horizontal scrollbar (white classic bar with arrow buttons)
+// is hidden in CSS; rows scroll via overlay glass arrows that never
+// shift the content, shift/trackpad wheel, and pointer drag.
+function wrapRow(row) {
+  const wrap = document.createElement('div');
+  wrap.className = 'rowWrap';
+  const prev = document.createElement('button');
+  prev.className = 'rowArrow rowArrowPrev';
+  prev.type = 'button';
+  prev.setAttribute('aria-label', 'Scroll left / شمال');
+  prev.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const next = document.createElement('button');
+  next.className = 'rowArrow rowArrowNext';
+  next.type = 'button';
+  next.setAttribute('aria-label', 'Scroll right / يمين');
+  next.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const update = () => {
+    const max = row.scrollWidth - row.clientWidth;
+    prev.classList.toggle('rowArrowOff', max <= 4 || row.scrollLeft <= 4);
+    next.classList.toggle('rowArrowOff', max <= 4 || row.scrollLeft >= max - 4);
+  };
+  const page = (dir) => row.scrollBy({
+    left: dir * Math.max(320, Math.round(row.clientWidth * 0.82)),
+    behavior: 'smooth'
+  });
+  prev.addEventListener('click', () => page(-1));
+  next.addEventListener('click', () => page(1));
+  row.addEventListener('scroll', update, { passive: true });
+  // Mouse wheel: trackpad horizontal + shift+wheel scroll the row;
+  // plain vertical wheel keeps scrolling the page.
+  row.addEventListener('wheel', (e) => {
+    const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0);
+    if (!dx) return;
+    const max = row.scrollWidth - row.clientWidth;
+    if (max <= 0) return;
+    const target = Math.max(0, Math.min(max, row.scrollLeft + dx));
+    if (target === row.scrollLeft) return; // at an end: let the page have it
+    e.preventDefault();
+    row.scrollLeft = target;
+  }, { passive: false });
+  // Drag to scroll; a real drag suppresses the card click that follows.
+  let drag = null;
+  row.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    drag = { x: e.clientX, left: row.scrollLeft, moved: false, id: e.pointerId };
+  });
+  row.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) > 6) {
+      drag.moved = true;
+      row.classList.add('rowDragging');
+      try { row.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+    if (drag.moved) row.scrollLeft = drag.left - dx;
+  });
+  const endDrag = (e) => {
+    if (!drag || (e && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
+    const moved = drag.moved;
+    drag = null;
+    row.classList.remove('rowDragging');
+    if (moved) {
+      const suppress = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+      row.addEventListener('click', suppress, { capture: true, once: true });
+      setTimeout(() => row.removeEventListener('click', suppress, { capture: true }), 350);
+    }
+  };
+  row.addEventListener('pointerup', endDrag);
+  row.addEventListener('pointercancel', endDrag);
+  wrap.appendChild(row);
+  wrap.appendChild(prev);
+  wrap.appendChild(next);
+  requestAnimationFrame(update);
+  setTimeout(update, 350);
+  return wrap;
+}
+
 function addRow(wrap, title, items) {
   if (!items.length) return;
   const h = document.createElement('h2');
@@ -491,7 +627,7 @@ function addRow(wrap, title, items) {
   const row = document.createElement('div');
   row.className = 'rowScroll';
   items.forEach(it => row.appendChild(cardEl(it)));
-  wrap.appendChild(h); wrap.appendChild(row);
+  wrap.appendChild(h); wrap.appendChild(wrapRow(row));
 }
 async function switchTab(tab) {
   closeMenu();
@@ -547,7 +683,7 @@ async function openDetail(item) {
   setBackdrop(item.poster);
   document.querySelector('.detailCard').style.setProperty('--detail-bg',
     item.poster ? 'url("' + posterSrc(item.poster).replace(/"/g, '%22') + '")' : 'none');
-  $('detailPoster').src = posterSrc(item.poster);
+  setDetailPoster(item.poster);
   $('detailTitle').textContent = item.title;
   $('detailTitle').setAttribute('dir', 'auto');
   $('detailMeta').textContent = [item.year, item.rating ? '★ ' + item.rating : '',
@@ -608,9 +744,12 @@ function applyDetailInfo(item, d) {
   const trailer = d.youtube_trailer || item.trailer || '';
   item.trailer = trailer;
   
-  if (!item.poster && (d.cover_big || d.movie_image)) {
-    item.poster = d.cover_big || d.movie_image;
-    $('detailPoster').src = posterSrc(item.poster);
+  const infoPoster = window.TunaPosterCore ? TunaPosterCore.pickPoster(d)
+    : (d.cover_big || d.movie_image || '');
+  const detailImg = $('detailPoster');
+  if (infoPoster && (!item.poster || detailImg.dataset.stage === '3')) {
+    item.poster = infoPoster;
+    setDetailPoster(item.poster);
   }
 }
 function updateFavBtn() {
@@ -709,62 +848,131 @@ async function resumeItem(item) {
 }
 
 // ---------- player ----------
+// 3.8: every playback either shows a picture or a clear bilingual reason.
+// Loading overlay + watchdog + capped HLS retries + one fallback route
+// (mpv <-> internal/HLS) replace the old silent black screen.
 const video = $('video');
 let hls = null;
 let controlsTimer = null;
 let lastSave = 0;
+let watchdogTimer = null;
+const PC = window.TunaPlayerCore || {
+  routeFor: (url, o) => (/\.(mkv|avi|wmv|flv|ts|m2ts|mpd)(\?|$)/i.test(url) && (!o || o.mpvPref !== 'internal'))
+    ? 'mpv' : ((/\.m3u8(\?|$)/i.test(url) || (o && o.live)) ? 'hls' : 'internal'),
+  fallbackPlan: () => null,
+  errorText: () => 'مقدرناش نشغّل الستريم ده — ارجع وجرّب عنوان تاني. / Could not play this stream — press Back and try another title.'
+};
+function showPlayerLoading(text) {
+  const el = $('playerLoading');
+  if (!el) return;
+  $('playerLoadingText').textContent = text || 'بيفتح… / Loading…';
+  el.classList.remove('hidden');
+}
+function hidePlayerLoading() {
+  const el = $('playerLoading');
+  if (el) el.classList.add('hidden');
+}
+function clearWatchdog() { clearTimeout(watchdogTimer); watchdogTimer = null; }
+function armWatchdog(ctx, route) {
+  clearWatchdog();
+  watchdogTimer = setTimeout(() => {
+    if (S.playCtx !== ctx || ctx._started) return;
+    failPlayback(ctx, route, 'timeout');
+  }, 20000);
+}
+function markStarted(ctx) {
+  if (!ctx || ctx._started) return;
+  ctx._started = true;
+  clearWatchdog();
+  hidePlayerLoading();
+  $('playerError').classList.add('hidden');
+}
+// One fallback attempt, then a clear final message. Never silent.
+function failPlayback(ctx, route, reason, detail) {
+  if (S.playCtx !== ctx) return;
+  clearWatchdog();
+  const plan = PC.fallbackPlan(ctx.url || '', {
+    live: ctx.live, failedRoute: route, tried: ctx._tried || {}
+  });
+  if (plan) {
+    ctx.url = plan.url;
+    ctx._started = false;
+    toast('بنحاول بطريقة تانية… / Trying another way…');
+    if (plan.route === 'mpv') playInMpv(ctx, plan.url);
+    else startInternal(ctx, plan.url, plan.route);
+    return;
+  }
+  stopHls();
+  hidePlayerLoading();
+  show('playerView');
+  playerError(PC.errorText(reason || 'stream-error', detail || ''));
+}
 
 function play(ctx) {
-  stopPreview();
-  S.playCtx = ctx;
-  if (ctx.live && ctx.item && !ctx.noSave) {
-    S.recentLive = [{ key: ctx.item.key, type: 'live', id: ctx.item.id, title: ctx.item.title,
-      poster: ctx.item.poster, ext: ctx.item.ext, url: ctx.item.url || '', catId: '' },
-      ...S.recentLive.filter(r => r.key !== ctx.item.key)].slice(0, 20);
-    store.set('recentLive', S.recentLive);
+  try {
+    stopPreview();
+    ctx._tried = {};
+    ctx._started = false;
+    S.playCtx = ctx;
+    if (ctx.live && ctx.item && !ctx.noSave) {
+      S.recentLive = [{ key: ctx.item.key, type: 'live', id: ctx.item.id, title: ctx.item.title,
+        poster: ctx.item.poster, ext: ctx.item.ext, url: ctx.item.url || '', catId: '' },
+        ...S.recentLive.filter(r => r.key !== ctx.item.key)].slice(0, 20);
+      store.set('recentLive', S.recentLive);
+    }
+    show('playerView');
+    $('playerTitle').textContent = ctx.title || '';
+    $('playerError').classList.add('hidden');
+    $('btnPrevEp').style.display = ctx.episodes ? '' : 'none';
+    $('btnNextEp').style.display = ctx.episodes ? '' : 'none';
+    $('btnEpisodes').style.display = ''; // always reachable; panel explains when not a series
+    $('trackPanel').classList.add('hidden');
+    paintRange($('volumeBar')); paintRange($('seekBar'));
+    $('seekBar').style.display = ctx.live ? 'none' : '';
+    $('skipIntro').classList.add('hidden');
+    showPlayerLoading('بيفتح… / Loading…');
+    pokeControls(true);
+    const route = PC.routeFor(ctx.url || '', { live: ctx.live, mpvPref: SETTINGS.mpvPref });
+    if (route === 'mpv') playInMpv(ctx, ctx.url || '');
+    else startInternal(ctx, ctx.url || '', route);
+  } catch (e) {
+    show('playerView');
+    hidePlayerLoading();
+    playerError(PC.errorText('stream-error', ''));
   }
-  const _ext = ((ctx.url || '').split('?')[0].match(/\.([a-z0-9]+)$/i) || [])[1] || '';
-  const _mpvRoute = ['mkv', 'avi', 'wmv', 'flv', 'ts', 'm2ts', 'mpd'].includes(_ext.toLowerCase()) &&
-    SETTINGS.mpvPref !== 'internal';
-  if (!_mpvRoute) show('playerView');
-  $('playerTitle').textContent = ctx.title;
-  $('playerError').classList.add('hidden');
-  $('btnPrevEp').style.display = ctx.episodes ? '' : 'none';
-  $('btnNextEp').style.display = ctx.episodes ? '' : 'none';
-  $('btnEpisodes').style.display = ctx.episodes ? '' : 'none';
-  $('trackPanel').classList.add('hidden');
-  paintRange($('volumeBar')); paintRange($('seekBar'));
-  $('seekBar').style.display = ctx.live ? 'none' : '';
-  $('skipIntro').classList.add('hidden');
+}
+
+function startInternal(ctx, url, route) {
+  ctx._tried[route] = true;
+  ctx._route = route;
+  show('playerView');
+  showPlayerLoading('بيفتح… / Loading…');
   stopHls();
   video.removeAttribute('src');
   video.load();
-
-  const url = ctx.url || '';
-  const ext = (url.split('?')[0].match(/\.([a-z0-9]+)$/i) || [])[1] || '';
-  const lower = ext.toLowerCase();
-  if (['mkv', 'avi', 'wmv', 'flv', 'ts', 'm2ts', 'mpd'].includes(lower) && SETTINGS.mpvPref !== 'internal') {
-    playInMpv(ctx, url);
-    return;
-  }
-  const isHls = lower === 'm3u8' || ctx.live;
-  if (isHls && window.Hls && Hls.isSupported()) {
+  if (route === 'hls' && window.Hls && Hls.isSupported()) {
+    let netRetries = 0, mediaRetries = 0;
     hls = new Hls({ enableWorker: true, lowLatencyMode: false, maxBufferLength: 30 });
     hls.loadSource(url);
     hls.attachMedia(video);
     hls.on(Hls.Events.ERROR, (_e, data) => {
-      if (data && data.fatal) {
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) { try { hls.startLoad(); } catch (_) {} }
-        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) { try { hls.recoverMediaError(); } catch (_) {} }
-        else playerError('Playback failed (' + (data.details || 'stream error') + '). The channel may be offline or the link expired — press Back and try again.');
+      if (!data || !data.fatal || S.playCtx !== ctx) return;
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries < 3) {
+        netRetries++;
+        setTimeout(() => { try { if (hls) hls.startLoad(); } catch (_) {} }, 800 * netRetries);
+      } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+        mediaRetries++;
+        try { hls.recoverMediaError(); } catch (_) { failPlayback(ctx, 'hls', 'stream-error'); }
+      } else {
+        failPlayback(ctx, 'hls', 'stream-error');
       }
     });
   } else {
     video.src = url;
   }
   // resume
-  const key = ctx.posKey || ctx.item.key;
-  const saved = S.positions[key];
+  const key = ctx.posKey || (ctx.item && ctx.item.key);
+  const saved = key ? S.positions[key] : null;
   const startAt = (!ctx.live && !ctx.noSave && saved && saved.pos > 30 && saved.dur && saved.pos < saved.dur * 0.95)
     ? saved.pos : 0;
   const onMeta = () => {
@@ -772,25 +980,48 @@ function play(ctx) {
     if (startAt) { try { video.currentTime = startAt; toast('Resumed at ' + fmtTime(startAt)); } catch (_) {} }
   };
   video.addEventListener('loadedmetadata', onMeta);
-  video.play().catch(() => {});
+  const p = video.play();
+  if (p && p.catch) p.catch((err) => {
+    if (err && err.name === 'NotAllowedError') {
+      showPlayerLoading('اضغط ▶ للتشغيل / Press play');
+      pokeControls(true);
+    }
+    // Other rejections surface via the error event / watchdog.
+  });
+  armWatchdog(ctx, route);
   pokeControls();
 }
 
 // MKV/AVI and friends play in the bundled mpv player (fullscreen, own
-// controls; Esc/F toggles fullscreen, Q quits). Resume position is passed
-// in and read back on exit for Continue Watching.
+// controls; Q quits). The app window stays visible until the main process
+// confirms mpv is alive; any failure returns here with mpv's real reason
+// and one fallback attempt instead of a silent blank.
 async function playInMpv(ctx, url) {
-  const key = ctx.posKey || ctx.item.key;
-  const saved = S.positions[key];
+  exitPip(); // mpv has its own pop-up (P key); the video element stops here
+  ctx._tried.mpv = true;
+  ctx._route = 'mpv';
+  const key = ctx.posKey || (ctx.item && ctx.item.key);
+  const saved = key ? S.positions[key] : null;
   const startAt = (!ctx.live && saved && saved.pos > 30) ? saved.pos : 0;
-  toast('▶ بيفتح المشغل… اقفله عشان ترجع هنا');
+  show('playerView');
+  showPlayerLoading('▶ بيفتح المشغل… اقفله عشان ترجع هنا / Opening the player…');
+  toast('▶ بيفتح المشغل… دوس P جوه المشغل للنافذة العائمة Pop-up');
+  pokeControls(true);
   if (!window.tunaBridge || !window.tunaBridge.playExternal) {
-    playerError('Bundled player unavailable in this build.');
+    failPlayback(ctx, 'mpv', 'mpv-missing');
     return;
   }
-  const r = await window.tunaBridge.playExternal({ url, title: ctx.title, startAt: ctx.noSave ? 0 : startAt });
+  let r;
+  try {
+    r = await window.tunaBridge.playExternal({ url, title: ctx.title, startAt: ctx.noSave ? 0 : startAt });
+  } catch (e) {
+    failPlayback(ctx, 'mpv', 'mpv-spawn-failed');
+    return;
+  }
+  if (S.playCtx !== ctx) return; // user already backed out
   if (r && r.ok) {
-    if (r.pos > 20 && !ctx.noSave) {
+    hidePlayerLoading();
+    if (r.pos > 20 && !ctx.noSave && key) {
       S.positions[key] = {
         pos: r.pos, dur: (saved && saved.dur) || 0, ts: Date.now(),
         epLabel: ctx.episodes ? ctx.title.split('—')[1]?.trim().split('·')[0].trim() : '',
@@ -801,15 +1032,15 @@ async function playInMpv(ctx, url) {
     }
     exitPlayer();
   } else {
-    show('playerView');
-    playerError('Could not start the bundled player (' + ((r && r.error) || 'unknown') + '). ' +
-      'مشغل MKV مش متاح في النسخة دي — حدّث TunaTv لآخر نسخة.');
+    failPlayback(ctx, 'mpv', (r && r.error) || 'mpv-exited-early', (r && r.detail) || '');
   }
 }
 function stopHls() {
   if (hls) { try { hls.destroy(); } catch (_) {} hls = null; }
 }
 function playerError(msg) {
+  clearWatchdog();
+  hidePlayerLoading();
   const e = $('playerError');
   e.textContent = msg;
   e.classList.remove('hidden');
@@ -830,6 +1061,9 @@ function savePosition() {
   }
 }
 function exitPlayer() {
+  exitPip();
+  clearWatchdog();
+  hidePlayerLoading();
   $('trackPanel').classList.add('hidden');
   savePosition();
   stopHls();
@@ -869,7 +1103,8 @@ video.addEventListener('timeupdate', () => {
   const d = video.duration, t = video.currentTime;
   const live = S.playCtx && S.playCtx.live;
   $('timeLabel').textContent = live ? '🔴 LIVE' : fmtTime(t);
-  $('remainLabel').textContent = (!live && isFinite(d) && d > 0) ? '-' + fmtTime(Math.max(0, d - t)) : '';
+  $('remainLabel').textContent = (!live && isFinite(d) && d > 0) ? '/ ' + fmtTime(d) : '';
+  if (t > 0 && S.playCtx) markStarted(S.playCtx);
   if (isFinite(d) && d > 0 && document.activeElement !== $('seekBar')) {
     $('seekBar').value = Math.round(t / d * 1000);
   }
@@ -881,6 +1116,7 @@ video.addEventListener('timeupdate', () => {
   if (Date.now() - lastSave > 5000) { lastSave = Date.now(); savePosition(); }
 });
 video.addEventListener('play', () => { $('btnPlayPause').textContent = '⏸'; pokeControls(); });
+video.addEventListener('playing', () => { if (S.playCtx) markStarted(S.playCtx); });
 video.addEventListener('pause', () => { $('btnPlayPause').textContent = '▶'; pokeControls(true); savePosition(); });
 video.addEventListener('ended', () => {
   savePosition();
@@ -893,10 +1129,11 @@ video.addEventListener('ended', () => {
   }
 });
 video.addEventListener('error', () => {
-  if (!S.playCtx || hls) return;
   const ctx = S.playCtx;
-  if (!ctx.live && !ctx._mpvTried) { ctx._mpvTried = true; playInMpv(ctx, ctx.url || ''); return; }
-  playerError('Could not play this stream. The channel may be offline, or the link expired. Press Back and try another title.');
+  if (!ctx || ctx._route === 'mpv') return;
+  if (hls && ctx._route === 'hls') return; // hls.js handler decides (capped retries)
+  if (ctx._started) return; // mid-playback hiccup; watchdog/controls stay
+  failPlayback(ctx, ctx._route || 'internal', 'stream-error');
 });
 function flashCenter(icon) {
   const f = $('centerFlash');
@@ -991,6 +1228,59 @@ $('btnEpisodes').addEventListener('click', () => {
   });
   showTrackPanel('Episodes / الحلقات', rows, '');
 });
+
+// ---------- Pop-up / Picture-in-Picture (3.8) ----------
+// Internal/HLS: native PiP — the same <video> element pops out into an
+// always-on-top window the user can move/resize while browsing outside
+// the app; playback and position are never interrupted, and the native
+// "back" button (or our button / P key) returns it. mpv titles use
+// mpv's own pop-up: P inside mpv toggles a small always-on-top window.
+function pipActive() {
+  return !!(document.pictureInPictureElement &&
+    document.pictureInPictureElement === video);
+}
+function paintPipBtn() {
+  const b = $('btnPip');
+  if (b) b.classList.toggle('pipOn', pipActive());
+}
+function exitPip() {
+  if (pipActive() && document.exitPictureInPicture) {
+    document.exitPictureInPicture().catch(() => {});
+  }
+}
+async function togglePip() {
+  const ctx = S.playCtx;
+  if (ctx && ctx._route === 'mpv') {
+    toast('في المشغل المدمج دوس P للنافذة العائمة / In the bundled player press P for Pop-up');
+    return;
+  }
+  try {
+    if (pipActive()) {
+      await document.exitPictureInPicture();
+      return;
+    }
+    if (!document.pictureInPictureEnabled || !video.requestPictureInPicture ||
+        video.disablePictureInPicture) {
+      throw new Error('pip-unsupported');
+    }
+    if (video.readyState < 1) {
+      toast('استنى الفيديو يفتح الأول وبعدين دوس Pop-up / Wait for the video, then press Pop-up');
+      return;
+    }
+    await video.requestPictureInPicture();
+  } catch (e) {
+    // Playback keeps running in the app; only the pop-out failed.
+    toast('النافذة العائمة مش متاحة للعنوان ده دلوقتي — التشغيل مكمل زي ما هو / Pop-up is not available for this title right now — playback continues');
+  }
+  paintPipBtn();
+}
+$('btnPip').addEventListener('click', togglePip);
+video.addEventListener('enterpictureinpicture', () => {
+  paintPipBtn();
+  toast('النافذة العائمة شغالة — تقدر تتصفح برا البرنامج وهي شغالة / Pop-up on — browse anywhere while it plays');
+});
+video.addEventListener('leavepictureinpicture', paintPipBtn);
+
 $('btnFullscreen').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else $('playerView').requestFullscreen().catch(() => {});
@@ -1011,6 +1301,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowUp') { video.volume = Math.min(1, video.volume + 0.1); $('volumeBar').value = video.volume * 100; }
   else if (e.key === 'ArrowDown') { video.volume = Math.max(0, video.volume - 0.1); $('volumeBar').value = video.volume * 100; }
   else if (e.key === 'f') $('btnFullscreen').click();
+  else if (e.key === 'p' || e.key === 'P') togglePip();
   else if (e.key === 'm') $('btnMute').click();
   else if (e.key === 'Escape' && !document.fullscreenElement) exitPlayer();
   pokeControls();
@@ -1165,10 +1456,9 @@ async function openWhatsNew() {
     const row = document.createElement('button');
     row.className = 'whatsNewRow';
     row.innerHTML =
-      '<span class="whatsNewPoster">' + (item.poster
-        ? '<img loading="lazy" referrerpolicy="no-referrer" src="' +
-          esc(posterSrc(item.poster)) + '" alt="" onerror="this.remove()">'
-        : (item.type === 'series' ? '🍿' : '🎬')) + '</span>' +
+      '<span class="whatsNewPoster">' +
+        (posterImgHtml(item.poster) || (item.type === 'series' ? '🍿' : '🎬')) +
+        '</span>' +
       '<span class="whatsNewBody"><span class="whatsNewTitle" dir="auto">' +
         esc(item.title) + '</span><span class="cardMeta">' +
         esc([(item.type === 'series' ? '📺 Series' : '🎬 Movie'),

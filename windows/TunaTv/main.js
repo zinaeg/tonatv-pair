@@ -11,63 +11,87 @@ const os = require('os');
 const crypto = require('crypto');
 const updateCore = require('./update-core');
 const streamCore = require('./stream-core');
+const playerCore = require('./player-core');
+const posterCore = require('./poster-core');
 const dns = require('dns').promises;
 
-const VERSION = '3.7';
+const VERSION = '3.8';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
 if (process.platform === 'win32') app.setAppUserModelId('com.abdelrahman.tunatv');
 
-// Poster image proxy scheme. Provider poster URLs are plain http and often
-// hotlink-protected; loading them directly from a file:// page fails, which
-// left placeholder icons in the grid. The renderer rewrites poster URLs to
-// tunatv-img://img/?u=<encoded original> and we fetch them here through the
-// main process (no CORS, browser-like headers), with a small memory cache
-// and capped concurrency so scrolling stays smooth.
+// Poster image proxy scheme. Provider poster URLs are plain http, often
+// hotlink-protected, and frequently messy (spaces/Arabic filenames,
+// relative paths, bad https certificates, HTML error pages with HTTP
+// 200). Loading them directly from a file:// page left clapper
+// placeholders across the grid — only the rare clean URL loaded. The
+// renderer rewrites poster URLs to tunatv-img://img/?u=<encoded> and we
+// fetch them here (no CORS) via poster-core: normalised URL, real
+// browser UA, hard per-attempt timeout (a dead host must never hold a
+// concurrency slot hostage — that alone froze the whole grid), Referer
+// and http<->https retries, magic-byte image validation. Memory cache +
+// in-flight dedupe + short negative cache keep scrolling smooth; the
+// renderer may pass &fresh=1 on its one delayed retry to skip the
+// negative cache.
 protocol.registerSchemesAsPrivileged([
   { scheme: 'tunatv-img', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }
 ]);
 const imgCache = new Map(); // url -> {type, buf}
 let imgCacheBytes = 0;
 const IMG_CACHE_MAX = 48 * 1024 * 1024;
+const imgInFlightReqs = new Map(); // url -> Promise (dedupe card+backdrop+hero)
+const imgNegative = new Map(); // url -> timestamp of last failure
+const IMG_NEGATIVE_MS = 45000;
 let imgInFlight = 0;
 const imgWaiters = [];
 function imgSlot() {
-  if (imgInFlight < 8) { imgInFlight++; return Promise.resolve(); }
+  if (imgInFlight < 10) { imgInFlight++; return Promise.resolve(); }
   return new Promise((res) => imgWaiters.push(res));
 }
 function imgRelease() {
   const next = imgWaiters.shift();
   if (next) next(); else imgInFlight--;
 }
-async function fetchPoster(url) {
+async function fetchPoster(rawUrl, fresh) {
+  const url = posterCore.normalizePosterUrl(rawUrl);
+  if (!url || url.startsWith('data:')) throw new Error('bad-poster-url');
   const hit = imgCache.get(url);
   if (hit) { imgCache.delete(url); imgCache.set(url, hit); return hit; }
-  await imgSlot();
-  try {
-    const again = imgCache.get(url);
-    if (again) return again;
-    const resp = await net.fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TunaTv/' + VERSION,
-        'Accept': 'image/avif,image/webp,image/png,image/jpeg,*/*'
-      }
-    });
-    if (!resp.ok) throw new Error('http-' + resp.status);
-    const buf = Buffer.from(await resp.arrayBuffer());
-    if (!buf.length || buf.length > 8 * 1024 * 1024) throw new Error('bad-image');
-    const type = resp.headers.get('content-type') || 'image/jpeg';
-    const entry = { type: type.split(';')[0], buf };
-    imgCache.set(url, entry);
-    imgCacheBytes += buf.length;
-    while (imgCacheBytes > IMG_CACHE_MAX && imgCache.size > 1) {
-      const k = imgCache.keys().next().value;
-      imgCacheBytes -= imgCache.get(k).buf.length;
-      imgCache.delete(k);
+  if (!fresh) {
+    const failedAt = imgNegative.get(url);
+    if (failedAt && Date.now() - failedAt < IMG_NEGATIVE_MS) {
+      throw new Error('poster-recently-failed');
     }
-    return entry;
-  } finally { imgRelease(); }
+  }
+  const pending = imgInFlightReqs.get(url);
+  if (pending) return pending;
+  const task = (async () => {
+    await imgSlot();
+    try {
+      const again = imgCache.get(url);
+      if (again) return again;
+      const { type, buf } = await posterCore.fetchPosterWith(
+        (u, init) => net.fetch(u, init), url, { timeoutMs: 9000 });
+      const entry = { type, buf: Buffer.from(buf) };
+      imgCache.set(url, entry);
+      imgNegative.delete(url);
+      imgCacheBytes += entry.buf.length;
+      while (imgCacheBytes > IMG_CACHE_MAX && imgCache.size > 1) {
+        const k = imgCache.keys().next().value;
+        imgCacheBytes -= imgCache.get(k).buf.length;
+        imgCache.delete(k);
+      }
+      return entry;
+    } catch (err) {
+      imgNegative.set(url, Date.now());
+      if (imgNegative.size > 2000) imgNegative.clear();
+      throw err;
+    } finally { imgRelease(); }
+  })();
+  imgInFlightReqs.set(url, task);
+  try { return await task; }
+  finally { imgInFlightReqs.delete(url); }
 }
 
 let mainWindow = null;
@@ -93,6 +117,17 @@ function createWindow() {
     minHeight: 560,
     backgroundColor: '#131013',
     title: 'TunaTv ' + VERSION,
+    // Integrated themed title bar (3.8): the grey Windows caption bar is
+    // gone; the app header IS the title bar (drag region in CSS) and the
+    // native minimize/maximize/close buttons stay native — same drag,
+    // snap layouts, maximize/restore behaviour — just charcoal with
+    // light symbols to match the theme. Height must match --titlebar-h
+    // in styles.css. Window hide/show (mpv) and the update quit flow are
+    // untouched: this only changes how the caption is drawn.
+    ...(process.platform === 'win32' ? {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#171218', symbolColor: '#F7F0F4', height: 54 }
+    } : {}),
     icon: path.join(__dirname, 'assets', 'icon.png'),
     autoHideMenuBar: true,
     show: false,
@@ -305,91 +340,50 @@ ipcMain.handle('play-external', async (_event, opts) => {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return { ok: false, error: 'bad-url' };
   const exe = mpvPath();
   if (!exe) return { ok: false, error: 'mpv-missing' };
-  const title = String((opts && opts.title) || 'TunaTv').slice(0, 200);
-  const startAt = Math.max(0, Math.floor(Number(opts && opts.startAt) || 0));
   const watchDir = path.join(app.getPath('userData'), 'mpv-watch-later');
   try { fs.mkdirSync(watchDir, { recursive: true }); } catch (_) {}
-  const before = new Set();
-  try { fs.readdirSync(watchDir).forEach((f) => before.add(f)); } catch (_) {}
-  // One player only, in the app theme (charcoal + TunaTv red): mpv fills
-  // the screen with a bottom-bar OSC tinted to match, Arabic subtitles
-  // preferred and styled readable above the bar, cursor auto-hides.
-  const args = [
-    '--title=' + title,
-    '--force-media-title=' + title,
-    '--save-position-on-quit',
-    '--watch-later-directory=' + watchDir,
-    '--osc=yes',
-    '--script-opts=osc-layout=bottombar,osc-seekbarstyle=bar,' +
-      'osc-seekbarkeyframes=no,osc-deadzonesize=0.85,osc-minmousemove=3,' +
-      'osc-vidscale=no,osc-scalefullscreen=1.15,osc-timems=no',
-    '--osd-bar=no',
-    '--osd-font=Segoe UI',
-    '--osd-font-size=34',
-    '--osd-color=#F7F0F4',
-    '--osd-border-color=#131013',
-    '--osd-back-color=#CC131013',
-    '--sub-font=Segoe UI',
-    '--sub-font-size=46',
-    '--sub-bold=yes',
-    '--sub-color=#FFFFFF',
-    '--sub-border-color=#131013',
-    '--sub-border-size=2.4',
-    '--sub-shadow-offset=1',
-    '--sub-pos=93',
-    '--sub-auto=fuzzy',
-    '--slang=ar,ara,arabic,eng',
-    '--alang=ar,ara,arabic,eng',
-    '--keepaspect=yes',
-    '--video-align-x=0',
-    '--video-align-y=0',
-    '--background=color',
-    '--background-color=#000000',
-    '--cursor-autohide=1500',
-    '--input-default-bindings=yes',
-    '--screen=current',
-    '--fs-screen=current',
-    '--geometry=100%x100%+0+0',
-    '--autofit=100%x100%',
-    '--no-border',
-    '--fullscreen'
-  ];
-  if (startAt > 0) args.push('--start=' + startAt);
-  args.push('--', url);
-  return new Promise((resolve) => {
-    let child;
-    // Hide the app window while mpv plays so no second player/UI peeks
-    // out from behind it; restore + focus when mpv closes.
-    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-    const wasVisible = !!(win && win.isVisible());
-    if (win && wasVisible) win.hide();
-    const restore = () => {
-      if (win && wasVisible && !win.isDestroyed()) { win.show(); win.focus(); }
-    };
-    try {
-      child = spawn(exe, args, { windowsHide: false, stdio: 'ignore' });
-    } catch (e) {
-      restore();
-      resolve({ ok: false, error: String(e && e.message || e) });
-      return;
-    }
-    child.on('error', (e) => { restore(); resolve({ ok: false, error: String(e && e.message || e) }); });
-    child.on('close', (code) => {
-      restore();
-      let pos = 0;
-      try {
-        const files = fs.readdirSync(watchDir)
-          .map((f) => ({ f, t: fs.statSync(path.join(watchDir, f)).mtimeMs }))
-          .sort((a, b) => b.t - a.t);
-        if (files.length) {
-          const text = fs.readFileSync(path.join(watchDir, files[0].f), 'utf8');
-          const m = text.match(/^start=([0-9.]+)/m);
-          if (m) pos = parseFloat(m[1]) || 0;
-        }
-      } catch (_) {}
-      resolve({ ok: code === 0 || pos > 0, code, pos });
+  // Snapshot watch-later files so a stale position from an older title can
+  // never make a failed session look successful.
+  const before = new Map();
+  try {
+    fs.readdirSync(watchDir).forEach((f) => {
+      try { before.set(f, fs.statSync(path.join(watchDir, f)).mtimeMs); } catch (_) {}
     });
+  } catch (_) {}
+  const readPos = () => {
+    let best = null;
+    for (const f of fs.readdirSync(watchDir)) {
+      const t = fs.statSync(path.join(watchDir, f)).mtimeMs;
+      if (before.has(f) && before.get(f) >= t) continue;
+      if (!best || t > best.t) best = { f, t };
+    }
+    if (!best) return 0;
+    const text = fs.readFileSync(path.join(watchDir, best.f), 'utf8');
+    const m = text.match(/^start=([0-9.]+)/m);
+    return m ? parseFloat(m[1]) || 0 : 0;
+  };
+  // Pop-up helper (P inside mpv toggles a small always-on-top window).
+  let scriptPath = '';
+  try {
+    scriptPath = path.join(app.getPath('userData'), 'tunatv-popout.lua');
+    fs.writeFileSync(scriptPath, playerCore.MPV_POPOUT_LUA);
+  } catch (_) { scriptPath = ''; }
+  const popout = !!(opts && opts.popout);
+  const args = playerCore.buildMpvArgs({
+    url, title: opts && opts.title, startAt: opts && opts.startAt, watchDir,
+    popout, scriptPath
   });
+  // The app window is hidden only after mpv has stayed alive past the grace
+  // period (see player-core); early death keeps the app visible and returns
+  // mpv's own (credential-redacted) reason for the UI to show.
+  return playerCore.runMpvSession({
+    spawn: (e, a) => spawn(e, a, { windowsHide: false, stdio: ['ignore', 'ignore', 'pipe'] }),
+    // Pop-up start keeps the app visible beside the floating mpv window;
+    // fullscreen start hides it only after mpv proves alive (player-core).
+    win: popout ? null
+      : (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
+    readPos
+  }, { exe, args, url });
 });
 
 
@@ -609,9 +603,10 @@ ipcMain.handle('open-external', async (_event, url) => {
 app.whenReady().then(() => {
   protocol.handle('tunatv-img', async (request) => {
     try {
-      const u = new URL(request.url).searchParams.get('u') || '';
+      const params = new URL(request.url).searchParams;
+      const u = params.get('u') || '';
       if (!/^https?:\/\//i.test(u)) return new Response('', { status: 400 });
-      const { type, buf } = await fetchPoster(u);
+      const { type, buf } = await fetchPoster(u, params.get('fresh') === '1');
       return new Response(buf, { status: 200, headers: { 'Content-Type': type, 'Cache-Control': 'public, max-age=86400' } });
     } catch (_) {
       return new Response('', { status: 502 });

@@ -578,3 +578,188 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.3);background:va
   #playerControls{padding:8px 14px 12px}
   #trackPanel{right:14px;width:min(320px,88vw)}
 }
+
+/* Player A (3.8): floating glass control bar over the picture — charcoal
+   glass + TunaTv red, red seek, current/total time, auto-hide. */
+#playerControls{
+  left:22px;right:22px;bottom:20px;border-radius:22px;
+  background:rgba(19,16,19,.52);
+  backdrop-filter:blur(18px) saturate(1.35);
+  -webkit-backdrop-filter:blur(18px) saturate(1.35);
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);
+  padding:12px 20px 14px;gap:8px;
+  transition:opacity .35s ease,transform .35s ease;
+}
+#playerTop{transition:opacity .35s ease,transform .35s ease}
+#playerView.controlsHidden #playerControls{opacity:0;transform:translateY(14px);pointer-events:none}
+#playerView.controlsHidden #playerTop{opacity:0;transform:translateY(-10px);pointer-events:none}
+#playerView.controlsHidden #playerShadeTop,#playerView.controlsHidden #playerShadeBottom{opacity:0}
+#playerShadeTop,#playerShadeBottom{transition:opacity .35s ease}
+#seekBar::-webkit-slider-runnable-track{
+  height:6px;border-radius:99px;
+  background:linear-gradient(90deg,var(--accent) var(--fill,0%),rgba(255,255,255,.28) var(--fill,0%));
+}
+#seekBar::-webkit-slider-thumb{margin-top:-5px;box-shadow:0 2px 10px rgba(229,9,20,.65)}
+#timeLabel{font-variant-numeric:tabular-nums;font-weight:700}
+#remainLabel{font-variant-numeric:tabular-nums;color:rgba(247,240,244,.75)}
+#playerLoading{
+  position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:18px;pointer-events:none;
+  background:rgba(0,0,0,.35);
+}
+#playerLoading.hidden{display:none}
+.playerSpinner{
+  width:64px;height:64px;border-radius:50%;
+  border:5px solid rgba(255,255,255,.16);border-top-color:var(--accent);
+  animation:playerSpin .8s linear infinite;
+  box-shadow:0 0 34px rgba(229,9,20,.35);
+}
+@keyframes playerSpin{to{transform:rotate(360deg)}}
+#playerLoadingText{font-size:16px;font-weight:700;color:#f7f0f4;text-shadow:0 2px 10px #000}
+@media (max-width:760px){#playerControls{left:12px;right:12px;bottom:12px;padding:10px 14px 12px}}
+
+/* ---------- 3.8: posters + scrollbars/row arrows ----------
+   The white classic horizontal bar (with its own arrow buttons) is gone:
+   no page-level horizontal scrolling ever, row scrollbars hidden, and
+   rows get overlay glass arrows instead. Vertical bars are thin,
+   charcoal, red on hover — no white track, no button arrows. */
+html,body{overflow-x:hidden}
+#appView,#mainCol,#content{overflow-x:hidden}
+#grid,#skeleton{grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))}
+.card{min-width:0}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-track{background:rgba(19,16,19,.55)}
+::-webkit-scrollbar-thumb{background:#453547;border-radius:99px;
+  border:2px solid transparent;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:var(--accent);background-clip:content-box}
+::-webkit-scrollbar-button{display:none;width:0;height:0}
+::-webkit-scrollbar-corner{background:transparent}
+*{scrollbar-width:thin;scrollbar-color:#453547 rgba(19,16,19,.55)}
+.rowWrap{position:relative}
+.rowScroll{
+  overflow-x:auto;overflow-y:hidden;scroll-behavior:smooth;
+  scrollbar-width:none;-ms-overflow-style:none;
+  overscroll-behavior-x:contain;cursor:grab;
+  padding:6px 2px 14px;
+}
+.rowScroll::-webkit-scrollbar{display:none;width:0;height:0}
+.rowScroll.rowDragging{cursor:grabbing;scroll-behavior:auto}
+.rowScroll.rowDragging .card{pointer-events:none}
+.rowArrow{
+  position:absolute;top:38%;transform:translateY(-50%);z-index:5;
+  width:44px;height:72px;border-radius:14px;padding:0;
+  display:flex;align-items:center;justify-content:center;
+  background:rgba(19,16,19,.58);color:#fff;
+  border:1px solid rgba(255,255,255,.16);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:0 12px 30px rgba(0,0,0,.55);
+  opacity:0;pointer-events:none;
+  transition:opacity .2s ease,background .2s ease,transform .2s ease;
+}
+.rowArrow svg{width:24px;height:24px}
+.rowArrowPrev{left:2px}
+.rowArrowNext{right:2px}
+.rowWrap:hover .rowArrow:not(.rowArrowOff),
+.rowWrap:focus-within .rowArrow:not(.rowArrowOff){opacity:1;pointer-events:auto}
+.rowArrow:hover{background:var(--accent);transform:translateY(-50%) scale(1.06)}
+.rowArrowOff{opacity:0 !important;pointer-events:none !important}
+/* Posters fade in over the clapper fallback once actually loaded. */
+.posterWrap img,.whatsNewPoster img{opacity:0;transition:opacity .35s ease}
+.posterWrap img.posterLoaded,.whatsNewPoster img.posterLoaded{opacity:1}
+
+/* ---------- 3.8: integrated charcoal title bar / header ----------
+   Native Windows caption buttons (titleBarOverlay in main.js, height
+   54 = --titlebar-h) sit at the top-right; the header reserves room
+   for them, is the window drag region, and has a solid charcoal
+   background so the backdrop photo no longer leaks behind the logo,
+   search, bell and refresh. Interactive elements opt out of dragging. */
+:root{--titlebar-h:54px}
+#windowDrag{
+  position:fixed;top:0;left:0;right:150px;height:var(--titlebar-h);
+  z-index:95;-webkit-app-region:drag;
+}
+body[data-view="appView"] #windowDrag,
+body[data-view="playerView"] #windowDrag{display:none}
+#topbar{
+  min-height:var(--titlebar-h);
+  padding:6px 158px 6px 18px;
+  align-items:center;gap:16px;
+  background:linear-gradient(180deg,#1D161E 0%,#171218 100%);
+  border-bottom:1px solid rgba(255,255,255,.08);
+  box-shadow:0 10px 28px rgba(0,0,0,.42);
+  -webkit-app-region:drag;
+  position:relative;z-index:4;
+}
+#topbar button,#topbar input,#topbar a{-webkit-app-region:no-drag}
+.topLeft{display:flex;align-items:center;gap:12px;min-width:0}
+#btnMenu{
+  width:40px;height:40px;flex:none;border-radius:50%;
+  border:1px solid rgba(255,255,255,.14);
+  background:rgba(255,255,255,.06);font-size:17px;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .18s ease,transform .18s ease;
+}
+#btnMenu:hover{background:var(--accent);transform:scale(1.05)}
+.brandMini{
+  display:flex;align-items:center;gap:8px;font-size:20px;font-weight:800;
+  letter-spacing:.2px;white-space:nowrap;
+}
+.brandMini img{width:34px;height:34px;object-fit:contain;
+  filter:drop-shadow(0 4px 10px rgba(0,0,0,.5))}
+.brandMini span{color:var(--accent)}
+#btnCats{
+  border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);
+  border-radius:999px;padding:9px 16px;font-weight:700;font-size:13.5px;
+  white-space:nowrap;transition:background .18s ease;
+}
+#btnCats:hover{background:var(--accent)}
+.topActions{display:flex;align-items:center;gap:10px;margin-left:auto}
+#searchInput{
+  width:300px;max-width:36vw;height:40px;
+  border-radius:999px;padding:0 18px;
+  border:1px solid rgba(255,255,255,.14);
+  background:rgba(0,0,0,.42);color:var(--text);
+  outline:none;font-size:14px;
+  transition:border-color .2s ease,width .25s ease,background .2s ease;
+}
+#searchInput::placeholder{color:rgba(247,240,244,.55)}
+#searchInput:focus{width:340px;border-color:var(--accent);background:rgba(0,0,0,.6)}
+.topActions button{
+  width:40px;height:40px;flex:none;border-radius:50%;
+  border:1px solid rgba(255,255,255,.14);
+  background:rgba(255,255,255,.06);font-size:16px;line-height:1;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .18s ease,transform .18s ease;
+}
+.topActions button:hover{background:var(--accent);transform:scale(1.05)}
+#btnWhatsNew{position:relative}
+#whatsNewBadge{
+  position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;
+  padding:0 5px;border-radius:99px;background:var(--accent);color:#fff;
+  font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 4px 12px rgba(229,9,20,.55);
+}
+#whatsNewBadge.hidden{display:none}
+/* Views without the app header keep clear of the native caption buttons
+   and keep a themed strip behind them (no photo leaking at the top). */
+#loginView,#detailView,#settingsView{padding-top:var(--titlebar-h)}
+body[data-view="loginView"]::before,
+body[data-view="detailView"]::before,
+body[data-view="settingsView"]::before{
+  content:'';position:fixed;top:0;left:0;right:0;height:var(--titlebar-h);
+  z-index:3;background:linear-gradient(180deg,#1D161E,#171218);
+  border-bottom:1px solid rgba(255,255,255,.08);
+}
+/* Player: top bar is the drag area, title clear of caption buttons. */
+#playerTop{-webkit-app-region:drag;padding-right:168px}
+#playerTop button{-webkit-app-region:no-drag}
+@media (max-width:900px){
+  #searchInput{width:190px}
+  #searchInput:focus{width:220px}
+  .brandMini{font-size:18px}
+}
+.settingsWrap{max-height:calc(100vh - var(--titlebar-h) - 56px)}
+/* Pop-up button active state (video is floating outside the app). */
+#btnPip.pipOn{background:var(--accent);box-shadow:0 8px 22px rgba(229,9,20,.55)}
+#btnPip svg{display:block}

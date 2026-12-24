@@ -8,6 +8,7 @@
   else root.TunaStreamCore = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   var MAX_RESULTS = 50;
+  var MAX_LINKS = 50;
   var DIRECT_EXTS = ['.m3u8', '.mpd', '.mp4', '.m4v', '.mkv', '.webm',
     '.mov', '.avi', '.ts', '.flv', '.3gp', '.wmv', '.mpg', '.mpeg'];
 
@@ -148,6 +149,132 @@
       add(m[0], true, '', '', 'Page link');
     return out;
   }
+  // Split a pasted list of links: one per line, or separated by spaces,
+  // commas or semicolons. A comma inside a URL query is kept unless it
+  // clearly starts the next link (comma right before a scheme/domain).
+  // Returns normalized, de-duplicated links in paste order.
+  function splitLinkList(raw) {
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return [];
+    s = s.replace(/[,;،](?=\s*(?:https?:\/\/|www\.|(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[\/,;]|$)))/gi, '\n');
+    var out = [], seen = {};
+    s.split(/[\s;،]+/).forEach(function (part) {
+      var link = normalize(part.replace(/,+$/, ''));
+      if (!link || seen[link]) return;
+      seen[link] = true;
+      out.push(link);
+    });
+    return out;
+  }
+  // --- Dailymotion -----------------------------------------------------
+  // Recognizes dailymotion.com/video/<id> (optional _slug), /embed/video/<id>,
+  // dai.ly/<id> and ?video=<id> on Dailymotion domains. The public player
+  // metadata endpoint then exposes the same HLS manifest the embed player
+  // uses; deleted/private/password videos get a specific message instead —
+  // no DRM/login bypass of any kind.
+  function dailymotionId(url) {
+    var u;
+    try { u = new URL(normalize(url)); } catch (_) { return ''; }
+    var host = u.hostname.toLowerCase().replace(/\.$/, '');
+    var isDm = host === 'dailymotion.com' || host.endsWith('.dailymotion.com');
+    var isShort = host === 'dai.ly' || host === 'www.dai.ly';
+    if (!isDm && !isShort) return '';
+    var m;
+    if (isDm) {
+      m = u.pathname.match(/^\/(?:embed\/)?video\/([A-Za-z0-9]+)(?:_.*)?\/?$/);
+      if (m) return m[1];
+      var q = u.searchParams.get('video') || '';
+      m = q.match(/^([A-Za-z0-9]+)(?:_.*)?$/);
+      if (m) return m[1];
+      return '';
+    }
+    m = u.pathname.match(/^\/([A-Za-z0-9]+)(?:_.*)?\/?$/);
+    return m ? m[1] : '';
+  }
+  function dailymotionMetadataUrl(id) {
+    return 'https://www.dailymotion.com/player/metadata/video/' +
+      encodeURIComponent(String(id || ''));
+  }
+  function parseDailymotionMetadata(text) {
+    var data = text;
+    if (typeof text === 'string') {
+      try { data = JSON.parse(text); } catch (_) { data = null; }
+    }
+    if (!data || typeof data !== 'object')
+      return { videos: [], error: 'Could not read this Dailymotion video. ' +
+        'Try again, or paste a direct video link. / ' +
+        'مقدرناش نقرا بيانات الفيديو من Dailymotion، جرّب تاني.' };
+    var title = clip(unescapeHtml(data.title || '').replace(/\s+/g, ' ').trim());
+    var videos = [], seen = {};
+    function addQuality(label, entry) {
+      var url = '', type = '';
+      if (typeof entry === 'string') url = entry;
+      else if (entry && typeof entry === 'object') {
+        url = entry.url || entry.href || '';
+        type = entry.type || '';
+      }
+      url = resolve(url, 'https://www.dailymotion.com/');
+      if (!url || seen[url] || videos.length >= MAX_RESULTS) return;
+      seen[url] = true;
+      var t = title || 'Dailymotion video';
+      if (label && label !== 'auto') t += ' — ' + label + 'p';
+      videos.push({ url: url, title: t,
+        kind: kindFromMime(type) || kindOf(url),
+        source: 'Dailymotion', host: hostOf(url) });
+    }
+    var qualities = (data.qualities && typeof data.qualities === 'object')
+      ? data.qualities : {};
+    var labels = Object.keys(qualities).sort(function (a, b) {
+      if (a === 'auto') return -1;
+      if (b === 'auto') return 1;
+      var na = parseInt(a, 10), nb = parseInt(b, 10);
+      if (!isNaN(na) && !isNaN(nb)) return nb - na;
+      if (!isNaN(na)) return -1;
+      if (!isNaN(nb)) return 1;
+      return 0;
+    });
+    labels.forEach(function (label) {
+      var list = qualities[label];
+      if (!Array.isArray(list)) list = [list];
+      // One entry per quality (the first usable URL) keeps the pick list clean.
+      for (var i = 0; i < list.length; i++) {
+        var before = videos.length;
+        addQuality(label, list[i]);
+        if (videos.length > before) break;
+      }
+    });
+    if (!videos.length && data.stream_hls_url)
+      addQuality('auto', { url: data.stream_hls_url, type: 'application/x-mpegURL' });
+    if (videos.length) return { videos: videos, error: '' };
+    var err = (data.error && typeof data.error === 'object') ? data.error : {};
+    var code = String(err.code || data.code || '');
+    var msg = String(err.message || err.title ||
+      (typeof data.error === 'string' ? data.error : '') || '');
+    var status = Number(err.status_code || err.status || data.status_code || 0);
+    var hay = (code + ' ' + msg).toLowerCase();
+    if (code === 'DM002' || status === 410 ||
+        /deleted|removed|no longer available/.test(hay))
+      return { videos: [], error: 'This Dailymotion video has been deleted ' +
+        'and is no longer available. / الفيديو ده على Dailymotion اتحذف ولم يعد متاحاً.' };
+    if (data.private || data.is_private || data.password_protected ||
+        data.password || /private|password|protected/.test(hay))
+      return { videos: [], error: 'This Dailymotion video is private or ' +
+        'password-protected, so it cannot be listed here. / ' +
+        'الفيديو ده خاص أو محمي بكلمة سر، فمش هيظهر هنا.' };
+    if (/geo|country|region|blocked in|not available in/.test(hay))
+      return { videos: [], error: 'This Dailymotion video is not available ' +
+        'in your region. / الفيديو ده مش متاح في منطقتك.' };
+    if (/login|sign in|age|adult|verify/.test(hay))
+      return { videos: [], error: 'This Dailymotion video needs a login or ' +
+        'age check on Dailymotion itself, so it cannot be listed here. / ' +
+        'الفيديو ده محتاج تسجيل دخول أو تحقق من السن على Dailymotion نفسه.' };
+    if (msg)
+      return { videos: [], error: 'Dailymotion could not provide this video (' +
+        clip(msg) + '). / Dailymotion مقدرش يعرض الفيديو ده.' };
+    return { videos: [], error: 'No playable video was found for this ' +
+      'Dailymotion link. It may be private or protected. / ' +
+      'مفيش فيديو قابل للتشغيل في لينك Dailymotion ده، ممكن يكون خاص أو محمي.' };
+  }
   // SSRF guard (literal host / resolved IP): loopback, private, link-local
   // (incl. cloud metadata 169.254.169.254), CGNAT, multicast, reserved,
   // IPv6 loopback/ULA/link-local, *.local / *.internal / localhost.
@@ -185,9 +312,12 @@
     if (/^\d+$/.test(h) || /^0x[0-9a-f]+$/.test(h)) return true;
     return false;
   }
-  return { MAX_RESULTS: MAX_RESULTS, normalize: normalize,
+  return { MAX_RESULTS: MAX_RESULTS, MAX_LINKS: MAX_LINKS, normalize: normalize,
     looksLikeUrl: looksLikeUrl, isDirectVideo: isDirectVideo,
     hostOf: hostOf, kindOf: kindOf, fileTitleOf: fileTitleOf,
     extractTitle: extractTitle, extractVideosFromHtml: extractVideosFromHtml,
+    splitLinkList: splitLinkList, dailymotionId: dailymotionId,
+    dailymotionMetadataUrl: dailymotionMetadataUrl,
+    parseDailymotionMetadata: parseDailymotionMetadata,
     isBlockedHost: isBlockedHost };
 });

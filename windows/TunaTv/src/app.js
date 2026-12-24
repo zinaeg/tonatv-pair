@@ -1198,7 +1198,7 @@ function streamStatus(msg, isError) {
   el.classList.toggle('hidden', !msg);
   el.classList.toggle('streamError', !!isError);
 }
-function showStreamResults(videos) {
+function showStreamResults(videos, notes) {
   const wrap = $('streamResults');
   wrap.innerHTML = '';
   videos.forEach((v, i) => {
@@ -1211,6 +1211,17 @@ function showStreamResults(videos) {
       esc([v.kind, v.source, v.host].filter(Boolean).join('  ·  ')) +
       '</span></span>';
     row.addEventListener('click', () => playStreamVideo(v, name));
+    wrap.appendChild(row);
+  });
+  // Links that yielded nothing stay visible, marked with the reason, so a
+  // long list never silently drops one (e.g. a deleted Dailymotion video).
+  (notes || []).forEach((n) => {
+    const row = document.createElement('div');
+    row.className = 'streamRow streamFailRow';
+    row.innerHTML = '<span class="streamFailIcon">⚠</span>' +
+      '<span class="streamBody"><span class="streamName" dir="auto">' +
+      esc(n.label) + '</span><span class="cardMeta streamFailMsg" dir="auto">' +
+      esc(n.message) + '</span></span>';
     wrap.appendChild(row);
   });
 }
@@ -1230,69 +1241,136 @@ function playStreamVideo(v, name) {
     title: name, url: v.url
   });
 }
-async function resolveStreamLink(raw) {
-  if (streamBusy) return;
-  const SC = window.TunaStreamCore;
-  const url = SC.normalize(raw);
-  if (!SC.looksLikeUrl(url)) {
-    streamStatus("That doesn't look like a link. Paste a full https:// link.", true);
-    return;
-  }
+// Resolve ONE link to { videos, error } — never throws, so one bad link in
+// a pasted list cannot stop the rest.
+async function resolveOneStreamLink(SC, url) {
+  if (!SC.looksLikeUrl(url))
+    return { videos: [], error: "That doesn't look like a link. Paste a full https:// link." };
   let host = '';
   try { host = new URL(url).hostname; } catch (_) {}
-  if (SC.isBlockedHost(host)) {
-    streamStatus('Private/local addresses are blocked.', true);
-    return;
+  if (SC.isBlockedHost(host))
+    return { videos: [], error: 'Private/local addresses are blocked.' };
+  if (SC.isDirectVideo(url)) {
+    const t = SC.fileTitleOf(url) || SC.hostOf(url);
+    return { videos: [{ url, title: t, kind: SC.kindOf(url),
+                         source: 'Direct link', host: SC.hostOf(url) }], error: '' };
   }
-  streamBusy = true;
-  $('streamResults').innerHTML = '';
-  streamStatus('⏳ Looking for videos in that link…');
+  if (!window.tunaBridge || !tunaBridge.streamFetch)
+    return { videos: [], error: 'Stream fetch is unavailable in this build.' };
+  const fetchError = (r) => r && r.error === 'blocked-host'
+    ? 'That link points to a private/local address and was blocked.'
+    : r && r.error === 'timeout'
+      ? 'The site took too long to answer. Try again or paste a direct video link.'
+      : 'Could not open that link (' + ((r && (r.error || ('HTTP ' + r.status))) || 'error') +
+        '). Try a direct video link instead.';
   try {
-    if (SC.isDirectVideo(url)) {
-      const t = SC.fileTitleOf(url) || SC.hostOf(url);
-      streamStatus('🎬 Found 1 video — pick it to play:');
-      showStreamResults([{ url, title: t, kind: SC.kindOf(url),
-                           source: 'Direct link', host: SC.hostOf(url) }]);
-      return;
+    const dmId = SC.dailymotionId ? SC.dailymotionId(url) : '';
+    if (dmId) {
+      const r = await tunaBridge.streamFetch(SC.dailymotionMetadataUrl(dmId));
+      // Deleted/private videos answer with an HTTP error status but a JSON
+      // body that names the reason — parse it either way.
+      if (r && r.body) {
+        const parsed = SC.parseDailymotionMetadata(r.body);
+        if (parsed.videos.length || parsed.error) return parsed;
+      }
+      return { videos: [], error: fetchError(r) };
     }
-    if (!window.tunaBridge || !tunaBridge.streamFetch)
-      throw new Error('Stream fetch unavailable in this build.');
     const r = await tunaBridge.streamFetch(url);
-    if (!r || !r.ok) {
-      streamStatus(r && r.error === 'blocked-host'
-        ? 'That link points to a private/local address and was blocked.'
-        : r && r.error === 'timeout'
-          ? 'The site took too long to answer. Try again or paste a direct video link.'
-          : 'Could not open that link (' + ((r && (r.error || ('HTTP ' + r.status))) || 'error') +
-            '). Try a direct video link instead.', true);
-      return;
-    }
+    if (!r || !r.ok) return { videos: [], error: fetchError(r) };
     if (r.direct) {
       const finalUrl = r.finalUrl || url;
       const t = SC.fileTitleOf(finalUrl) || SC.hostOf(finalUrl);
-      streamStatus('🎬 Found 1 video — pick it to play:');
-      showStreamResults([{ url: finalUrl, title: t,
+      return { videos: [{ url: finalUrl, title: t,
         kind: /mpegurl/.test(r.contentType || '') ? 'HLS stream'
             : /dash/.test(r.contentType || '') ? 'DASH stream' : SC.kindOf(finalUrl),
-        source: 'Direct link', host: SC.hostOf(finalUrl) }]);
-      return;
+        source: 'Direct link', host: SC.hostOf(finalUrl) }], error: '' };
     }
     const found = SC.extractVideosFromHtml(r.body || '', r.finalUrl || url);
-    if (!found.length) {
-      streamStatus('No videos found in that link. The page may be protected ' +
-        '(DRM/login) or need its own player. Try a direct video link (mp4/m3u8).', true);
-      return;
-    }
-    streamStatus('🎬 Found ' + found.length +
-      (found.length === 1 ? ' video' : ' videos') + ' — pick one to play:');
-    showStreamResults(found);
+    if (!found.length)
+      return { videos: [], error: 'No videos found in that link. The page may be protected ' +
+        '(DRM/login) or need its own player. Try a direct video link (mp4/m3u8).' };
+    return { videos: found, error: '' };
   } catch (err) {
-    streamStatus('Could not open that link. Check it and try again, or paste a direct video link.', true);
+    return { videos: [], error: 'Could not open that link. Check it and try again, or paste a direct video link.' };
+  }
+}
+// Accepts one link or a whole list (one per line, or separated by spaces /
+// commas): every link is resolved and all videos land in one pick list,
+// shown as they arrive. A link with no video is marked, never fatal.
+async function resolveStreamLink(raw) {
+  if (streamBusy) return;
+  const SC = window.TunaStreamCore;
+  const all = SC.splitLinkList ? SC.splitLinkList(raw) : [SC.normalize(raw)].filter(Boolean);
+  if (!all.length) {
+    streamStatus("That doesn't look like a link. Paste a full https:// link.", true);
+    return;
+  }
+  const maxLinks = SC.MAX_LINKS || 50;
+  const links = all.slice(0, maxLinks);
+  const extra = all.length - links.length;
+  streamBusy = true;
+  $('streamResults').innerHTML = '';
+  const slots = links.map(() => null);
+  let done = 0;
+  const render = (finished) => {
+    const videos = [], notes = [];
+    let failed = 0;
+    slots.forEach((slot, i) => {
+      if (!slot) return;
+      if (slot.videos.length) videos.push(...slot.videos);
+      else {
+        failed++;
+        if (links.length > 1)
+          notes.push({ label: links[i].length > 80 ? links[i].slice(0, 80) + '…' : links[i],
+                       message: slot.error || 'No videos found in that link.' });
+      }
+    });
+    if (extra > 0 && finished)
+      notes.push({ label: '+' + extra + ' more link' + (extra === 1 ? '' : 's'),
+                   message: 'Only the first ' + maxLinks + ' links were checked.' });
+    showStreamResults(videos, notes);
+    if (!finished) {
+      streamStatus('⏳ Checking ' + links.length + ' link' + (links.length === 1 ? '' : 's') +
+        '… (' + done + '/' + links.length + ')' +
+        (videos.length ? ' — ' + videos.length + ' found so far:' : ''));
+    } else if (videos.length) {
+      streamStatus('🎬 Found ' + videos.length +
+        (videos.length === 1 ? ' video' : ' videos') +
+        (links.length > 1 ? ' from ' + links.length + ' links' : '') +
+        ' — pick one to play:' +
+        (failed ? ' (' + failed + ' link' + (failed === 1 ? '' : 's') +
+                  ' had no video — marked below.)' : ''));
+    } else if (links.length === 1) {
+      streamStatus(slots[0].error || 'No videos found in that link.', true);
+    } else {
+      streamStatus('No videos found in those links — each one is marked below.', true);
+    }
+  };
+  render(false);
+  try {
+    let next = 0;
+    const worker = async () => {
+      while (next < links.length) {
+        const i = next++;
+        slots[i] = await resolveOneStreamLink(SC, links[i]);
+        done++;
+        render(done === links.length);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(4, links.length) }, worker));
   } finally { streamBusy = false; }
 }
 $('streamForm').addEventListener('submit', (e) => {
   e.preventDefault();
   resolveStreamLink($('streamInput').value);
+});
+// The box is a textarea (a list is one link per line), so plain Enter adds
+// a line; Ctrl/Cmd+Enter runs the search.
+$('streamInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    resolveStreamLink($('streamInput').value);
+  }
 });
 $('btnStreamPaste').addEventListener('click', async () => {
   try {
@@ -1484,6 +1562,34 @@ if (window.tunaBridge && tunaBridge.onUpdateProgress) {
       ? 'بيثبّت التحديث وهيفتح تاني…' : 'بينزّل التحديث… ' + (d.pct || 0) + '%';
   });
 }
+// Clear Arabic reason for every update failure code (apply-time and
+// helper-recorded). No silent failure: the user always sees what happened.
+function updateErrorText(code) {
+  const map = {
+    'hash-missing': 'التحديث وقف قبل ما يبدأ: ملف التحديث مفيهوش بصمة تحقق (sha256)، فمش هنستبدل أي حاجة. نزّل يدوي من اللينك.',
+    'hash-mismatch': 'التحديث وقف: بصمة الملف اللي اتنزّل (sha256) مش مطابقة، فمستبدلناش أي حاجة والنسخة الحالية زي ما هي. جرّب تاني أو نزّل يدوي.',
+    'truncated-download': 'التنزيل مكملش (الملف ناقص)، فمستبدلناش أي حاجة. جرّب تاني.',
+    'bad-download': 'الملف اللي اتنزّل مش سليم، فمستبدلناش أي حاجة. جرّب تاني أو نزّل يدوي.',
+    'not-portable': 'التحديث التلقائي مش متاح لطريقة التشغيل دي. نزّل النسخة الجديدة يدوي من اللينك وحطها مكان القديمة.',
+    'target-missing': 'ملقيناش ملف البرنامج الأصلي عشان نحدّثه. نزّل يدوي من اللينك.',
+    'target-dir-not-writable': 'مجلد البرنامج مش قابل للكتابة، فمش هنقدر نستبدل الملف. انقل البرنامج لمجلد عادي (زي سطح المكتب) وجرّب تاني، أو نزّل يدوي.',
+    'helper-spawn-failed': 'مساعد التحديث مقدرش يشتغل، فالبرنامج فضل مفتوح زي ما هو ومحصلش أي تغيير. جرّب تاني أو نزّل يدوي.',
+    'app-did-not-close': 'البرنامج مقفلش بالكامل فالتحديث وقف، ورجعنا فتحنا النسخة الحالية زي ما هي.',
+    'target-locked': 'ملف البرنامج فضل مقفول فمعرفناش نستبدله، ورجعنا فتحنا النسخة الحالية زي ما هي. جرّب تاني.',
+    'swap-failed': 'استبدال الملف فشل، فرجعنا النسخة القديمة وفتحناها زي ما هي.',
+    'verify-after-swap': 'النسخة الجديدة معدّتش التحقق بعد الاستبدال، فرجعنا النسخة القديمة وفتحناها.',
+    'new-version-exited': 'النسخة الجديدة فتحت وقفلت على طول، فرجعنا النسخة القديمة وفتحناها زي ما هي.',
+    'still-old-version': 'التحديث اتسجل إنه خلص بس اللي فتحت هي النسخة القديمة. جرّب التحديث تاني أو نزّل يدوي.',
+    'helper-did-not-finish': 'التحديث اللي فات مكملش، وإنت لسه على النسخة الحالية زي ما هي. جرّب تاني أو نزّل يدوي.',
+    'already-updating': 'فيه تحديث شغال أصلاً، استنى يخلص.',
+    'no-update': 'مفيش تحديث جاهز دلوقتي.'
+  };
+  if (map[code]) return map[code];
+  if (code && code.indexOf('http-') === 0)
+    return 'التنزيل فشل من السيرفر (' + code + ')، ومحصلش أي تغيير. جرّب تاني.';
+  return 'التحديث التلقائي مقدرش يكمل' + (code ? ' (' + code + ')' : '') +
+    '. النسخة الحالية زي ما هي. جرّب تاني، أو نزّل يدوي من اللينك.';
+}
 $('updateNow').addEventListener('click', async () => {
   $('updateNow').disabled = true;
   $('updateError').classList.add('hidden');
@@ -1494,10 +1600,28 @@ $('updateNow').addEventListener('click', async () => {
   $('updateNow').textContent = 'جرّب تاني';
   $('updateProgressWrap').classList.add('hidden');
   const err = $('updateError');
-  err.textContent = 'التحديث التلقائي مقدرش يكمل. جرّب تاني، أو نزّل يدوي من اللينك.';
+  err.textContent = updateErrorText(r && r.error);
   err.classList.remove('hidden');
   if (r && r.url) { lastUpdateInfo.url = r.url; $('updateManual').classList.remove('hidden'); }
 });
+// After an update relaunch, confirm what actually opened: new version
+// confirms itself (backup then deleted by main), old version reports the
+// recorded failure instead of staying old silently.
+async function reportUpdateResult() {
+  if (!window.tunaBridge || !tunaBridge.getUpdateResult) return;
+  try {
+    const r = await tunaBridge.getUpdateResult();
+    if (!r || r.action === 'none') return;
+    if (r.action === 'confirm-success') {
+      toast('اتحدّثت لـ ' + (r.toVersion || r.current) + ' ✓');
+      setUpdateStatus('Updates / التحديثات: إنت على أحدث نسخة (' + r.current + ') ✓');
+    } else if (r.action === 'report-failure') {
+      toast(updateErrorText(r.error));
+      setUpdateStatus('Updates / التحديثات: التحديث اللي فات فشل — ' + updateErrorText(r.error));
+    }
+  } catch (_) {}
+}
+setTimeout(reportUpdateResult, 1500);
 // Delayed, non-blocking startup check (never slows opening).
 setTimeout(() => checkForUpdates(false), 4000);
 

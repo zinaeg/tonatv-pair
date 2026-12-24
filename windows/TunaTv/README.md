@@ -51,12 +51,25 @@ subscription provides.
 - **In-app updates (2.8+):** on startup (delayed) and from Settings →
   "Check for updates", the app reads the public manifest
   `windows-version.json` on the pairing site. If a newer version exists, a
-  side-card dialog offers «حدّث دلوقتي»; the new portable exe downloads with
-  progress, replaces the running exe file in place, and relaunches — login
-  and settings (in userData) are kept. No manual re-download needed.
+  side-card dialog offers «حدّث دلوقتي». The update is hash-gated and
+  fail-safe: the manifest MUST carry the new exe's `sha256`; the download
+  is verified against it before anything is replaced (missing/mismatched
+  hash = stop, nothing replaced, user told why). A detached helper then
+  waits for the app and the portable stub to fully release the exe, swaps
+  it in place by rename keeping `<exe>.tunatv-old` as backup, and
+  relaunches. The new version confirms itself on startup (only then is
+  the backup deleted); on any failure the old exe is restored/relaunched
+  and the failure reason is shown in the app — never a silent old version.
+  Login and settings (in userData) are kept; helper log is
+  `userData/update-helper.log`.
   Release flow for future versions: bump version in package.json / main.js /
-  preload.js / index.html, push (CI republishes the exe), then update
-  `windows-version.json` in the repo root with the new version + notes.
+  preload.js / index.html, push (CI republishes the exe), compute the
+  sha256 of the published `TunaTv-portable.exe`, then update
+  `windows-version.json` in the repo root with the new version + notes +
+  `"sha256": "<hex>"`. Without the hash the app refuses to auto-update.
+  Note: builds before 3.7 carry the old helper, so updating FROM them may
+  still fail silently — install 3.7 manually once (download, replace the
+  old exe file); every update after that uses the fail-safe path.
 - Auto Arabic subtitles, TV sync, and match alerts are TV-app features for now;
   this Windows build covers the full core.
 - Picture quality is passed through untouched, exactly as your server sends it.

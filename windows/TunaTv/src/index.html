@@ -50,7 +50,7 @@
     </form>
     <p id="loginError" class="errorText hidden"></p>
     <p class="loginNote">🔒 Your login is stored only on this PC. TunaTv has no channels of its own — it plays your subscription only.</p>
-    <p class="versionLabel">TunaTv 3.6 · Windows</p>
+    <p class="versionLabel">TunaTv 3.7 · Windows</p>
   </div>
 </section>
 
@@ -75,7 +75,7 @@
     <div class="sideDivider"></div>
     <div id="accountInfo" class="accountInfo"></div>
     <button id="btnLogout" class="mainTab logoutTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></span><span>Logout</span></button>
-    <p class="versionLabel side">TunaTv 3.6</p>
+    <p class="versionLabel side">TunaTv 3.7</p>
   </aside>
   <div id="mainCol">
     <header id="topbar">
@@ -101,9 +101,9 @@
       </div>
       <div id="streamWrap" class="hidden">
         <h2 id="streamTitle">🔗 Stream</h2>
-        <p class="meta streamSub">Paste a direct video link (mp4, mkv, m3u8…) or a web page link — TunaTv lists the videos it finds and you pick what to play. Nothing auto-plays and the link is not saved. / الصق لينك فيديو مباشر أو لينك صفحة، واختار بنفسك اللي يشتغل.</p>
+        <p class="meta streamSub">Paste a direct video link (mp4, mkv, m3u8…), a Dailymotion link, a web page link — or a whole list of links, one per line (spaces/commas work too). TunaTv lists every video it finds and you pick what to play. Nothing auto-plays and links are not saved. / الصق لينك واحد أو ليست لينكات، كل لينك في سطر، واختار بنفسك اللي يشتغل.</p>
         <form id="streamForm">
-          <input id="streamInput" type="text" placeholder="https://…" autocomplete="off" spellcheck="false">
+          <textarea id="streamInput" rows="3" placeholder="https://…&#10;https://… (one link per line / كل لينك في سطر)" autocomplete="off" spellcheck="false"></textarea>
           <button type="submit" class="primaryBtn" id="btnStreamFind">🔎 Find videos</button>
           <button type="button" class="ghostBtn" id="btnStreamPaste">📋 Paste</button>
         </form>
@@ -159,7 +159,7 @@
       <button id="setClearFav" class="ghostBtn danger">Clear / مسح</button></div>
 
     <h3>ℹ About / عن التطبيق</h3>
-    <p class="meta">TunaTv 3.6 for Windows — player for your own subscription only.
+    <p class="meta">TunaTv 3.7 for Windows — player for your own subscription only.
     MKV/AVI play in the bundled mpv player. Subtitles, TV sync, match alerts
     and the full outfit wardrobe are on the TV app for now.
     بياناتك على جهازك بس، ومفيش قنوات جوه التطبيق.</p>

@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('tunaBridge', {
   playExternal: (opts) => ipcRenderer.invoke('play-external', opts),
   checkUpdate: () => ipcRenderer.invoke('check-update'),
   applyUpdate: () => ipcRenderer.invoke('apply-update'),
+  getUpdateResult: () => ipcRenderer.invoke('get-update-result'),
   onUpdateProgress: (cb) => ipcRenderer.on('update-progress', (_e, d) => cb(d)),
-  version: '3.6'
+  version: '3.7'
 });

@@ -8,11 +8,12 @@ const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 const os = require('os');
+const crypto = require('crypto');
 const updateCore = require('./update-core');
 const streamCore = require('./stream-core');
 const dns = require('dns').promises;
 
-const VERSION = '3.6';
+const VERSION = '3.7';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
@@ -394,12 +395,32 @@ ipcMain.handle('play-external', async (_event, opts) => {
 
 // --- In-app self-update (portable exe) -------------------------------------
 // Manifest lives on the public GitHub Pages site next to the Android update
-// manifest. It contains only {version, url, notes} — no user data. On
-// update we download the new portable exe to temp, then a detached helper
-// waits for this process to exit, replaces the exe file in place, and
-// relaunches it. Login/settings live in userData, untouched by the swap.
+// manifest: {version, url, notes, sha256}. The sha256 of the new exe is
+// MANDATORY: without it, or on any hash mismatch, the update stops before
+// anything is replaced and the user is told why (manual link offered).
+//
+// Install flow: download to temp while hashing -> verify (MZ, size, sha256)
+// -> pre-flight (target is the portable exe the user opens, its folder is
+// writable) -> write a detached PowerShell helper + a pending state file in
+// userData -> only quit once the helper is confirmed spawned. The helper
+// waits for this process AND for the portable stub to release the exe,
+// stages + re-verifies the new exe next to the target, swaps by rename
+// keeping "<exe>.tunatv-old" as backup, relaunches, and records the outcome
+// in userData/update-state.json. On any failure it restores/relaunches the
+// OLD exe and records the failure; the relaunched app reports it on startup
+// (see get-update-result). The backup is deleted only after the new version
+// itself confirms on startup that it is the version that opened.
+// Login/settings live in userData, untouched by the swap.
 const UPDATE_MANIFEST_URL = 'https://zinaeg.github.io/tonatv-pair/windows-version.json';
 let pendingUpdate = null;
+let applyInFlight = false;
+
+function updateStatePath() {
+  return path.join(app.getPath('userData'), 'update-state.json');
+}
+function updateLogPath() {
+  return path.join(app.getPath('userData'), 'update-helper.log');
+}
 
 ipcMain.handle('check-update', async () => {
   try {
@@ -417,68 +438,163 @@ ipcMain.handle('check-update', async () => {
   }
 });
 
+// Startup verdict on the last update attempt. The renderer calls this once
+// after opening and shows the result; cleanup (backup + state) happens here
+// only when the verdict says so, and the backup is never deleted while it
+// might be the only copy of the exe.
+ipcMain.handle('get-update-result', async () => {
+  let state = null;
+  try { state = JSON.parse(fs.readFileSync(updateStatePath(), 'utf8')); } catch (_) {}
+  const verdict = updateCore.decideStartupUpdate(state, VERSION, Date.now());
+  if (verdict.action === 'none') return { action: 'none' };
+  try {
+    const backup = state && String(state.backup || '');
+    const target = state && String(state.target || '');
+    // Only ever delete our own backup next to the recorded target, and
+    // only while the target exe itself exists.
+    if (verdict.cleanupBackup && backup && target &&
+        backup === target + '.tunatv-old' && fs.existsSync(target)) {
+      try { fs.unlinkSync(backup); } catch (_) {}
+    }
+    if (verdict.clearState) { try { fs.unlinkSync(updateStatePath()); } catch (_) {} }
+  } catch (_) {}
+  return {
+    action: verdict.action,
+    error: verdict.error || '',
+    toVersion: verdict.toVersion || '',
+    current: VERSION
+  };
+});
+
 ipcMain.handle('apply-update', async (event) => {
   const send = (pct, phase) => {
     try { event.sender.send('update-progress', { pct, phase }); } catch (_) {}
   };
   if (!pendingUpdate) return { ok: false, error: 'no-update' };
-  const target = process.env.PORTABLE_EXECUTABLE_FILE || (app.isPackaged ? process.execPath : null);
-  if (!target) return { ok: false, error: 'not-portable', url: pendingUpdate.url };
-  const tmpExe = path.join(os.tmpdir(), 'TunaTv-update-' + pendingUpdate.version + '.exe');
+  if (applyInFlight) return { ok: false, error: 'already-updating', url: pendingUpdate.url };
+  // Hash is mandatory: refuse before downloading anything.
+  if (!updateCore.isValidSha256(pendingUpdate.sha256 || ''))
+    return { ok: false, error: 'hash-missing', url: pendingUpdate.url };
+  // The file to replace is the portable exe the user opens, never the
+  // extracted copy in %TEMP% (the stub deletes that on exit).
+  const resolved = updateCore.resolveUpdateTarget(process.env, process.execPath, app.isPackaged);
+  if (!resolved.ok) return { ok: false, error: resolved.error, url: pendingUpdate.url };
+  const target = resolved.target;
+  // Pre-flight while the app is still open, so failures are a clear dialog
+  // with the manual link, not a closed app: target exists and its folder
+  // accepts the staging/backup files the helper will create there.
+  try {
+    if (!fs.statSync(target).isFile()) throw new Error('target-missing');
+  } catch (_) {
+    return { ok: false, error: 'target-missing', url: pendingUpdate.url };
+  }
+  const probe = target + '.tunatv-probe-' + process.pid;
+  try {
+    fs.writeFileSync(probe, 'tunatv');
+    fs.unlinkSync(probe);
+  } catch (_) {
+    try { fs.unlinkSync(probe); } catch (_) {}
+    return { ok: false, error: 'target-dir-not-writable', url: pendingUpdate.url };
+  }
+
+  applyInFlight = true;
+  let quitScheduled = false;
+  const tmpExe = path.join(os.tmpdir(),
+    'TunaTv-update-' + pendingUpdate.version + '-' + process.pid + '-' + Date.now() + '.exe');
   try {
     send(0, 'download');
     const resp = await net.fetch(pendingUpdate.url, {
       headers: { 'User-Agent': 'TunaTv/' + VERSION + ' (Windows)' }
     });
-    if (!resp.ok || !resp.body) return { ok: false, error: 'http-' + resp.status, url: pendingUpdate.url };
+    if (!resp.ok || !resp.body)
+      return { ok: false, error: 'http-' + resp.status, url: pendingUpdate.url };
     const total = Number(resp.headers.get('content-length')) || 0;
     const reader = resp.body.getReader();
     const out = fs.createWriteStream(tmpExe);
+    const hash = crypto.createHash('sha256');
     let received = 0;
+    let head = '';
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      received += value.length;
-      await new Promise((res, rej) => out.write(Buffer.from(value), (e) => e ? rej(e) : res()));
+      const buf = Buffer.from(value);
+      if (received === 0) head = buf.slice(0, 2).toString('latin1');
+      received += buf.length;
+      hash.update(buf);
+      await new Promise((res, rej) => out.write(buf, (e) => e ? rej(e) : res()));
       if (total) send(Math.min(99, Math.floor(received * 100 / total)), 'download');
     }
     await new Promise((res, rej) => out.end((e) => e ? rej(e) : res()));
-    // Sanity: real Windows exe (MZ header), plausible size.
-    const fd = fs.openSync(tmpExe, 'r');
-    const head = Buffer.alloc(2);
-    fs.readSync(fd, head, 0, 2, 0);
-    fs.closeSync(fd);
-    if (head.toString('latin1') !== 'MZ' || received < 10 * 1024 * 1024) {
+    const verdict = updateCore.verifyDownload({
+      size: received,
+      expectedSize: total,
+      sha256: hash.digest('hex'),
+      expectedSha256: pendingUpdate.sha256,
+      head
+    });
+    if (!verdict.ok) {
       try { fs.unlinkSync(tmpExe); } catch (_) {}
-      return { ok: false, error: 'bad-download', url: pendingUpdate.url };
+      return { ok: false, error: verdict.error, url: pendingUpdate.url };
     }
     send(100, 'install');
-    // Helper: wait for our PID to exit, swap the file (retry while the
-    // portable launcher releases it), relaunch, clean up.
-    const helper = path.join(os.tmpdir(), 'tunatv-update-helper.ps1');
-    const ps = [
-      '$ErrorActionPreference = "SilentlyContinue"',
-      'try { Wait-Process -Id ' + process.pid + ' -Timeout 60 } catch {}',
-      'Start-Sleep -Milliseconds 800',
-      '$src = ' + JSON.stringify(tmpExe),
-      '$dst = ' + JSON.stringify(target),
-      'for ($i = 0; $i -lt 40; $i++) {',
-      '  try { Copy-Item -LiteralPath $src -Destination $dst -Force -ErrorAction Stop; break }',
-      '  catch { Start-Sleep -Milliseconds 500 }',
-      '}',
-      'Start-Process -FilePath $dst',
-      'Remove-Item -LiteralPath $src -Force',
-      'Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force'
-    ].join('\r\n');
-    fs.writeFileSync(helper, ps, 'utf8');
-    const child = spawn('powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', helper],
-      { detached: true, stdio: 'ignore', windowsHide: true });
-    child.unref();
+    // Record the pending attempt first: if the helper somehow never runs,
+    // the next startup still detects and reports the unfinished update.
+    try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); } catch (_) {}
+    fs.writeFileSync(updateStatePath(), JSON.stringify({
+      state: 'pending',
+      error: '',
+      fromVersion: VERSION,
+      toVersion: pendingUpdate.version,
+      target,
+      backup: target + '.tunatv-old',
+      startedAtMs: Date.now()
+    }), 'utf8');
+    const helper = path.join(os.tmpdir(),
+      'tunatv-update-helper-' + process.pid + '-' + Date.now() + '.ps1');
+    const script = updateCore.buildHelperScript({
+      src: tmpExe,
+      dst: target,
+      logPath: updateLogPath(),
+      statePath: updateStatePath(),
+      pid: process.pid,
+      expectedSize: received,
+      expectedSha256: pendingUpdate.sha256,
+      fromVersion: VERSION,
+      toVersion: pendingUpdate.version
+    });
+    // UTF-8 BOM as belt-and-braces (script is pure ASCII; paths are
+    // base64 inside it), so PowerShell 5.1 can never mis-decode it.
+    fs.writeFileSync(helper, '\ufeff' + script, 'utf8');
+    // Quit ONLY after the helper is confirmed running. If PowerShell
+    // cannot start, the app stays open and the user gets a clear error
+    // instead of a closed app that never comes back.
+    const spawned = await new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+      let child;
+      try {
+        child = spawn('powershell.exe',
+          ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', helper],
+          { detached: true, stdio: 'ignore', windowsHide: true });
+      } catch (_) { done(false); return; }
+      child.once('spawn', () => { child.unref(); done(true); });
+      child.once('error', () => done(false));
+      setTimeout(() => done(false), 10000);
+    });
+    if (!spawned) {
+      try { fs.unlinkSync(helper); } catch (_) {}
+      try { fs.unlinkSync(tmpExe); } catch (_) {}
+      try { fs.unlinkSync(updateStatePath()); } catch (_) {}
+      return { ok: false, error: 'helper-spawn-failed', url: pendingUpdate.url };
+    }
+    quitScheduled = true;
     setTimeout(() => app.quit(), 400);
     return { ok: true };
   } catch (e) {
+    try { fs.unlinkSync(tmpExe); } catch (_) {}
     return { ok: false, error: String(e && e.message || e), url: pendingUpdate.url };
+  } finally {
+    if (!quitScheduled) applyInFlight = false;
   }
 });
 

@@ -100,15 +100,15 @@ test('session: mpv dies instantly (3.6 bug) -> window NEVER hidden, reason retur
   assert.equal(win.visible, true);
 });
 
-test('session: mpv stays alive -> window hidden, restored on normal close', async () => {
+test('session: mpv stays alive -> window stays in background, focus back on close', async () => {
   const win = fakeWin();
   const child = fakeChild();
   const p = PC.runMpvSession(
     { spawn: () => child, win, graceMs: 30, readPos: () => 456 },
     { exe: 'mpv.exe', args: [], url: 'http://h/movie/u/p/9.mkv' });
   await tick(60);
-  assert.equal(win.hideCalls, 1, 'hidden only after mpv proved alive');
-  assert.equal(win.visible, false);
+  assert.equal(win.hideCalls, 0, 'app stays in background, never hidden (3.9)');
+  assert.equal(win.visible, true, 'never hidden');
   child.emit('close', 0);
   const r = await p;
   assert.equal(r.ok, true);
@@ -137,14 +137,14 @@ test('session: spawn throws / error event -> visible window + clear error', asyn
   assert.equal(win2.visible, true);
 });
 
-test('session: mpv fails after hiding -> window restored, failure reported', async () => {
+test('session: mpv fails late -> window still there, failure reported', async () => {
   const win = fakeWin();
   const child = fakeChild();
   const p = PC.runMpvSession(
     { spawn: () => child, win, graceMs: 30, readPos: () => 0 },
     { exe: 'mpv.exe', args: [], url: 'http://h/live/u/p/9.ts' });
   await tick(60);
-  assert.equal(win.visible, false);
+  assert.equal(win.visible, true, 'never hidden');
   child.stderr.emit('data', 'Failed to open http://h/live/u/p/9.ts\n');
   child.emit('close', 2);
   const r = await p;

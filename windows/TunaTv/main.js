@@ -447,10 +447,10 @@ ipcMain.handle('play-external', async (_event, opts) => {
   // mpv's own (credential-redacted) reason for the UI to show.
   return playerCore.runMpvSession({
     spawn: (e, a) => spawn(e, a, { windowsHide: false, stdio: ['ignore', 'ignore', 'pipe'] }),
-    // Pop-up start keeps the app visible beside the floating mpv window;
-    // fullscreen start hides it only after mpv proves alive (player-core).
-    win: popout ? null
-      : (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
+    // User directive (3.9): the app stays in the background during
+    // playback, never hidden. mpv plays in front; closing it returns
+    // focus to the app that was there all along.
+    win: (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
     readPos
   }, { exe, args, url });
 });

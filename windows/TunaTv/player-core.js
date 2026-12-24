@@ -77,7 +77,7 @@
       '--force-window=yes',
       '--save-position-on-quit',
       '--osc=yes',
-      '--script-opts=osc-layout=bottombar,osc-seekbarstyle=bar,' +
+      '--script-opts=osc-layout=slimbox,osc-seekbarstyle=bar,osc-boxalpha=130,' +
         'osc-seekbarkeyframes=no,osc-deadzonesize=0.85,osc-minmousemove=3,' +
         'osc-vidscale=no,osc-scalefullscreen=1.15,osc-timems=no',
       '--osd-bar=no',
@@ -199,9 +199,9 @@
       graceTimer = setT(function () {
         graceTimer = null;
         if (settled) return;
-        if (win && wasVisible && !(win.isDestroyed && win.isDestroyed())) {
-          try { win.hide(); hidWindow = true; } catch (_) {}
-        }
+        // 3.9 user directive: never hide the app during playback; it
+        // stays in the background and regains focus when mpv closes.
+        hidWindow = false;
       }, graceMs);
 
       child.on('error', function (e) {

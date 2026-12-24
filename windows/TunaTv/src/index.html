@@ -10,6 +10,16 @@
 <div id="backdrop"></div>
 <div id="backdropShade"></div>
 
+<!-- INTRO (3.5s, black, red light line, katana TUNATV, rotating slogan;
+     app loads behind it; no cat, no sound) -->
+<div id="introOverlay" aria-hidden="true">
+  <div class="introInner">
+    <div class="introWord"><span>T</span><span>U</span><span class="introN">N</span><span>A</span><span>T</span><span>V</span></div>
+    <div class="introLine"></div>
+    <div id="introSlogan"></div>
+  </div>
+</div>
+
 <!-- LOGIN -->
 <section id="loginView" class="view hidden">
   <div class="loginCard glass">
@@ -40,7 +50,7 @@
     </form>
     <p id="loginError" class="errorText hidden"></p>
     <p class="loginNote">🔒 Your login is stored only on this PC. TunaTv has no channels of its own — it plays your subscription only.</p>
-    <p class="versionLabel">TunaTv 2.9 · Windows</p>
+    <p class="versionLabel">TunaTv 3.5 · Windows</p>
   </div>
 </section>
 
@@ -57,17 +67,19 @@
       <button data-tab="movies" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg></span><span>Movies</span></button>
       <button data-tab="series" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10 9.5 5 2.5-5 2.5z" fill="currentColor" stroke="none"/></svg></span><span>Series</span></button>
       <button data-tab="favorites" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z"/></svg></span><span>My List</span></button>
+      <button data-tab="stream" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg></span><span>Stream</span></button>
       <button id="btnSettings" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><span>Settings</span></button>
     </nav>
     <div class="sideDivider"></div>
     <div id="catList"></div>
     <button id="btnLogout" class="mainTab logoutTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></span><span>Logout</span></button>
-    <p class="versionLabel side">TunaTv 2.9</p>
+    <p class="versionLabel side">TunaTv 3.5</p>
   </aside>
   <div id="mainCol">
     <header id="topbar">
       <div class="topActions">
         <input id="searchInput" type="text" placeholder="Search… / ابحث">
+        <button id="btnWhatsNew" title="What's new / الجديد">🔔<span id="whatsNewBadge" class="hidden"></span></button>
         <button id="btnRefresh" title="Refresh catalog">↻</button>
       </div>
     </header>
@@ -79,6 +91,18 @@
         <h2 id="gridTitle"></h2>
         <div id="grid"></div>
         <button id="btnMore" class="primaryBtn hidden">Show more</button>
+      </div>
+      <div id="streamWrap" class="hidden">
+        <h2 id="streamTitle">🔗 Stream</h2>
+        <p class="meta streamSub">Paste a direct video link (mp4, mkv, m3u8…) or a web page link — TunaTv lists the videos it finds and you pick what to play. Nothing auto-plays and the link is not saved. / الصق لينك فيديو مباشر أو لينك صفحة، واختار بنفسك اللي يشتغل.</p>
+        <form id="streamForm">
+          <input id="streamInput" type="text" placeholder="https://…" autocomplete="off" spellcheck="false">
+          <button type="submit" class="primaryBtn" id="btnStreamFind">🔎 Find videos</button>
+          <button type="button" class="ghostBtn" id="btnStreamPaste">📋 Paste</button>
+        </form>
+        <p id="streamStatus" class="meta hidden"></p>
+        <div id="streamResults"></div>
+        <p class="meta streamNote">Note: some sites protect their videos (DRM, login, or heavy JavaScript players) — no videos may be found there. A direct video link works best.</p>
       </div>
       <div id="emptyState" class="hidden">
         <img src="../assets/tuna-movie.png" alt="Tuna">
@@ -123,7 +147,7 @@
       <button id="setClearFav" class="ghostBtn danger">Clear / مسح</button></div>
 
     <h3>ℹ About / عن التطبيق</h3>
-    <p class="meta">TunaTv 2.9 for Windows — player for your own subscription only.
+    <p class="meta">TunaTv 3.5 for Windows — player for your own subscription only.
     MKV/AVI play in the bundled mpv player. Subtitles, TV sync, match alerts
     and the full outfit wardrobe are on the TV app for now.
     بياناتك على جهازك بس، ومفيش قنوات جوه التطبيق.</p>
@@ -181,6 +205,19 @@
   </div>
 </section>
 
+<div id="whatsNewOverlay" class="hidden">
+  <div class="whatsNewCard glass">
+    <div class="whatsNewHead"><h3>🔔 What's new / الجديد</h3>
+      <button id="whatsNewClose" class="ghostBtn">✕</button></div>
+    <div id="whatsNewList"></div>
+  </div>
+</div>
+
+<div id="channelPreview" class="hidden" aria-hidden="true">
+  <video id="previewVideo" muted playsinline></video>
+  <div id="previewLabel"></div>
+</div>
+
 <div id="updateOverlay" class="hidden">
   <div class="updateCard" dir="rtl">
     <div class="updateSide"><span class="updateIcon">⬇</span></div>
@@ -204,6 +241,7 @@
 <div id="toast" class="hidden"></div>
 
 <script src="../vendor/hls.min.js"></script>
+<script src="../stream-core.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

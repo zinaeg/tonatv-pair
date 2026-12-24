@@ -37,6 +37,23 @@ function norm(s) {
     .replace(/[^a-z0-9\u0600-\u06FF]+/g, ' ').trim();
 }
 
+// ---------- intro (3.5s overlay; app loads behind it) ----------
+const INTRO_SLOGANS = [
+  'Your cinema. Your rules.', 'Every story starts here.',
+  'Press play. Feel everything.', 'Bigger than TV.',
+  'Where nights come alive.', 'One click. Endless worlds.'];
+(function startIntro() {
+  const idx = Number(store.get('introSloganIdx', 0)) || 0;
+  store.set('introSloganIdx', idx + 1);
+  $('introSlogan').textContent =
+    INTRO_SLOGANS[((idx % 6) + 6) % 6].toUpperCase();
+  setTimeout(() => {
+    const o = $('introOverlay');
+    o.classList.add('introDone');
+    setTimeout(() => o.remove(), 450);
+  }, 3500);
+})();
+
 // ---------- state ----------
 const S = {
   mode: null,            // 'xtream' | 'm3u'
@@ -232,6 +249,7 @@ function mapXtreamItem(type, raw) {
     rating: raw.rating ? String(raw.rating) : '',
     year: raw.year || (raw.releaseDate ? String(raw.releaseDate).slice(0, 4) : ''),
     ext: raw.container_extension || (type === 'live' ? 'm3u8' : 'mp4'),
+    added: Number(raw.added || raw.last_modified || 0) || 0,
     plot: raw.plot || '',
     trailer: raw.youtube_trailer || ''
   };
@@ -285,7 +303,10 @@ function cardEl(item) {
   b.innerHTML = posterHtml(item);
   b.title = item.title;
   b.addEventListener('click', () => { if (!item._cwKey) openItem(item); });
-  b.addEventListener('mouseenter', () => setBackdrop(item.poster));
+  b.addEventListener('mouseenter', () => { setBackdrop(item.poster); schedulePreview(item, b); });
+  b.addEventListener('mouseleave', () => cancelPreview(item));
+  b.addEventListener('focus', () => schedulePreview(item, b));
+  b.addEventListener('blur', () => cancelPreview(item));
   return b;
 }
 let backdropTimer = null;
@@ -299,9 +320,9 @@ function setBackdrop(url) {
 function renderCategories() {
   const list = $('catList');
   list.innerHTML = '';
-  if (S.tab === 'home' || S.tab === 'favorites' || S.query) {
+  if (S.tab === 'home' || S.tab === 'favorites' || S.tab === 'stream' || S.query) {
     list.innerHTML = '<button class="catItem active">' +
-      (S.query ? '🔎 Search results' : S.tab === 'home' ? '🏠 Home' : '⭐ My List') + '</button>';
+      (S.query ? '🔎 Search results' : S.tab === 'home' ? '🏠 Home' : S.tab === 'stream' ? '🔗 Stream' : '⭐ My List') + '</button>';
     return;
   }
   const all = document.createElement('button');
@@ -337,6 +358,8 @@ function currentList() {
   return S.category === 'all' ? items : items.filter(it => it.catId === S.category);
 }
 function renderGrid() {
+  stopPreview();
+  $('streamWrap').classList.add('hidden');
   $('homeRows').classList.add('hidden');
   $('gridWrap').classList.remove('hidden');
   S.gridList = currentList();
@@ -360,6 +383,7 @@ function appendGridPage() {
   $('btnMore').classList.toggle('hidden', S.gridShown >= S.gridList.length);
 }
 function renderHome() {
+  $('streamWrap').classList.add('hidden');
   $('gridWrap').classList.add('hidden');
   $('emptyState').classList.add('hidden');
   const wrap = $('homeRows');
@@ -444,11 +468,18 @@ async function switchTab(tab) {
     b.classList.toggle('active', b.dataset.tab === tab));
   renderCategories();
   try {
-    if (tab === 'home') {
+    if (tab === 'stream') {
+      stopPreview();
+      $('homeRows').classList.add('hidden');
+      $('gridWrap').classList.add('hidden');
+      $('emptyState').classList.add('hidden');
+      $('streamWrap').classList.remove('hidden');
+      setTimeout(() => $('streamInput').focus(), 60);
+    } else if (tab === 'home') {
       renderHome();
       // warm movies+series in background, then refresh rows once
       Promise.all([loadTab('movies'), loadTab('series'), loadTab('live')])
-        .then(() => { if (S.tab === 'home' && !S.query) renderHome(); })
+        .then(() => { updateWhatsNewBadge(); if (S.tab === 'home' && !S.query) renderHome(); })
         .catch(err => setStatus('Could not load catalog: ' + err.message));
     } else if (tab === 'favorites') {
       renderGrid();
@@ -651,8 +682,9 @@ let controlsTimer = null;
 let lastSave = 0;
 
 function play(ctx) {
+  stopPreview();
   S.playCtx = ctx;
-  if (ctx.live && ctx.item) {
+  if (ctx.live && ctx.item && !ctx.noSave) {
     S.recentLive = [{ key: ctx.item.key, type: 'live', id: ctx.item.id, title: ctx.item.title,
       poster: ctx.item.poster, ext: ctx.item.ext, url: ctx.item.url || '', catId: '' },
       ...S.recentLive.filter(r => r.key !== ctx.item.key)].slice(0, 20);
@@ -672,7 +704,7 @@ function play(ctx) {
   const url = ctx.url || '';
   const ext = (url.split('?')[0].match(/\.([a-z0-9]+)$/i) || [])[1] || '';
   const lower = ext.toLowerCase();
-  if (['mkv', 'avi', 'wmv', 'flv', 'ts', 'm2ts'].includes(lower) && SETTINGS.mpvPref !== 'internal') {
+  if (['mkv', 'avi', 'wmv', 'flv', 'ts', 'm2ts', 'mpd'].includes(lower) && SETTINGS.mpvPref !== 'internal') {
     playInMpv(ctx, url);
     return;
   }
@@ -694,7 +726,7 @@ function play(ctx) {
   // resume
   const key = ctx.posKey || ctx.item.key;
   const saved = S.positions[key];
-  const startAt = (!ctx.live && saved && saved.pos > 30 && saved.dur && saved.pos < saved.dur * 0.95)
+  const startAt = (!ctx.live && !ctx.noSave && saved && saved.pos > 30 && saved.dur && saved.pos < saved.dur * 0.95)
     ? saved.pos : 0;
   const onMeta = () => {
     video.removeEventListener('loadedmetadata', onMeta);
@@ -717,9 +749,9 @@ async function playInMpv(ctx, url) {
     playerError('Bundled player unavailable in this build.');
     return;
   }
-  const r = await window.tunaBridge.playExternal({ url, title: ctx.title, startAt });
+  const r = await window.tunaBridge.playExternal({ url, title: ctx.title, startAt: ctx.noSave ? 0 : startAt });
   if (r && r.ok) {
-    if (r.pos > 20) {
+    if (r.pos > 20 && !ctx.noSave) {
       S.positions[key] = {
         pos: r.pos, dur: (saved && saved.dur) || 0, ts: Date.now(),
         epLabel: ctx.episodes ? ctx.title.split('—')[1]?.trim().split('·')[0].trim() : '',
@@ -745,7 +777,7 @@ function playerError(msg) {
 }
 function savePosition() {
   const ctx = S.playCtx;
-  if (!ctx || ctx.live || !isFinite(video.duration) || video.duration <= 0) return;
+  if (!ctx || ctx.live || ctx.noSave || !isFinite(video.duration) || video.duration <= 0) return;
   const key = ctx.posKey || ctx.item.key;
   if (video.currentTime > 20) {
     S.positions[key] = {
@@ -766,7 +798,8 @@ function exitPlayer() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   const item = S.playCtx && S.playCtx.item;
   S.playCtx = null;
-  if (item && item.type !== 'live') openDetail(item);
+  if (item && item.type === 'stream') { show('appView'); switchTab('stream'); }
+  else if (item && item.type !== 'live') openDetail(item);
   else { show('appView'); if (S.tab === 'home' && !S.query) renderHome(); }
 }
 function stepEpisode(delta) {
@@ -796,7 +829,7 @@ video.addEventListener('timeupdate', () => {
   // Skip Intro: visible early in non-live playback (first 3 minutes)
   const ctx = S.playCtx;
   $('skipIntro').textContent = 'Skip Intro ⏭ +' + (SETTINGS.skipSecs || 85) + 's';
-  $('skipIntro').classList.toggle('hidden', !(ctx && !ctx.live && t > 2 && t < 180));
+  $('skipIntro').classList.toggle('hidden', !(ctx && !ctx.live && !ctx.noSave && t > 2 && t < 180));
   if (Date.now() - lastSave > 5000) { lastSave = Date.now(); savePosition(); }
 });
 video.addEventListener('play', () => { $('btnPlayPause').textContent = '⏸'; pokeControls(); });
@@ -910,7 +943,10 @@ $('m3uForm').addEventListener('submit', async (e) => {
   }
 });
 document.querySelectorAll('.mainTab').forEach(b =>
-  b.addEventListener('click', () => { S.query = ''; $('searchInput').value = ''; switchTab(b.dataset.tab); }));
+  b.addEventListener('click', () => {
+    if (!b.dataset.tab) return; // Settings / Logout have own handlers
+    S.query = ''; $('searchInput').value = ''; switchTab(b.dataset.tab);
+  }));
 $('btnMore').addEventListener('click', appendGridPage);
 $('btnRefresh').addEventListener('click', async () => {
   if (S.mode === 'm3u') {
@@ -941,7 +977,7 @@ $('searchInput').addEventListener('input', (e) => {
       try { await Promise.all([loadTab('live'), loadTab('movies'), loadTab('series')]); } catch (_) {}
       renderCategories(); renderGrid();
     } else {
-      switchTab(S.tab);
+      switchTab(S.tab === 'stream' ? 'stream' : S.tab);
     }
   }, 350);
 });
@@ -960,6 +996,237 @@ $('content').addEventListener('scroll', (e) => {
 });
 
 
+
+
+// ---------- What's new (bell) ----------
+function whatsNewItems() {
+  const pool = [].concat(S.items.movies, S.items.series);
+  const withAdded = pool.filter(it => it.added > 0);
+  const list = (withAdded.length ? withAdded : pool).slice();
+  list.sort((a, b) => (b.added || 0) - (a.added || 0));
+  return list.slice(0, 30);
+}
+function addedLabel(sec) {
+  if (!sec) return '';
+  const ts = sec > 1e12 ? sec : sec * 1000;
+  const days = Math.floor((Date.now() - ts) / 86400000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 30) return days + ' days ago';
+  return new Date(ts).toLocaleDateString();
+}
+function updateWhatsNewBadge() {
+  const badge = $('whatsNewBadge');
+  if (!badge) return;
+  const seen = Number(store.get('whatsNewSeen', 0)) || 0;
+  const n = [].concat(S.items.movies, S.items.series)
+    .filter(it => it.added > 0 && (it.added > 1e12 ? it.added / 1000 : it.added) > seen).length;
+  badge.textContent = n > 99 ? '99+' : String(n);
+  badge.classList.toggle('hidden', !(seen > 0 && n > 0));
+}
+async function openWhatsNew() {
+  const overlay = $('whatsNewOverlay'), list = $('whatsNewList');
+  overlay.classList.remove('hidden');
+  list.innerHTML = '<p class="meta">Loading your catalog…</p>';
+  try { await Promise.all([loadTab('movies'), loadTab('series')]); } catch (_) {}
+  const items = whatsNewItems();
+  // Mark seen up to the newest addition; badge clears.
+  const maxAdded = items.reduce((m, it) =>
+    Math.max(m, it.added > 1e12 ? it.added / 1000 : it.added || 0), 0);
+  if (maxAdded) store.set('whatsNewSeen', Math.floor(maxAdded));
+  else if (!store.get('whatsNewSeen', 0))
+    store.set('whatsNewSeen', Math.floor(Date.now() / 1000));
+  updateWhatsNewBadge();
+  list.innerHTML = '';
+  if (!items.length) {
+    list.innerHTML = '<p class="meta">Nothing new yet — new movies and series will show up here.</p>';
+    return;
+  }
+  items.forEach(item => {
+    const row = document.createElement('button');
+    row.className = 'whatsNewRow';
+    row.innerHTML =
+      '<span class="whatsNewPoster">' + (item.poster
+        ? '<img loading="lazy" referrerpolicy="no-referrer" src="' +
+          esc(posterSrc(item.poster)) + '" alt="" onerror="this.remove()">'
+        : (item.type === 'series' ? '🍿' : '🎬')) + '</span>' +
+      '<span class="whatsNewBody"><span class="whatsNewTitle" dir="auto">' +
+        esc(item.title) + '</span><span class="cardMeta">' +
+        esc([(item.type === 'series' ? '📺 Series' : '🎬 Movie'),
+             item.rating ? '★ ' + item.rating : '',
+             addedLabel(item.added) || item.year].filter(Boolean).join('  ·  ')) +
+        '</span></span>';
+    row.addEventListener('click', () => {
+      overlay.classList.add('hidden');
+      openDetail(item);
+    });
+    list.appendChild(row);
+  });
+}
+$('btnWhatsNew').addEventListener('click', openWhatsNew);
+$('whatsNewClose').addEventListener('click', () =>
+  $('whatsNewOverlay').classList.add('hidden'));
+$('whatsNewOverlay').addEventListener('click', (e) => {
+  if (e.target === $('whatsNewOverlay'))
+    $('whatsNewOverlay').classList.add('hidden');
+});
+
+// ---------- Stream (paste a legitimate link, pick a video) ----------
+let streamBusy = false;
+function streamStatus(msg, isError) {
+  const el = $('streamStatus');
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+  el.classList.toggle('streamError', !!isError);
+}
+function showStreamResults(videos) {
+  const wrap = $('streamResults');
+  wrap.innerHTML = '';
+  videos.forEach((v, i) => {
+    const row = document.createElement('button');
+    row.className = 'streamRow';
+    const name = v.title || ('Video ' + (i + 1));
+    row.innerHTML = '<span class="streamPlay">▶</span>' +
+      '<span class="streamBody"><span class="streamName" dir="auto">' +
+      esc(name) + '</span><span class="cardMeta">' +
+      esc([v.kind, v.source, v.host].filter(Boolean).join('  ·  ')) +
+      '</span></span>';
+    row.addEventListener('click', () => playStreamVideo(v, name));
+    wrap.appendChild(row);
+  });
+}
+function playStreamVideo(v, name) {
+  const SC = window.TunaStreamCore;
+  let host = '';
+  try { host = new URL(v.url).hostname; } catch (_) {}
+  if (!host || (SC && SC.isBlockedHost(host))) {
+    streamStatus('That link points to a private/local address and was blocked.', true);
+    return;
+  }
+  const isHls = /\.m3u8($|\?)/i.test(v.url);
+  play({
+    item: { key: 'stream:' + v.url, type: 'stream', id: v.url,
+            title: name, poster: '', ext: '', url: v.url },
+    live: isHls, noSave: true, episodes: null, epIndex: -1,
+    title: name, url: v.url
+  });
+}
+async function resolveStreamLink(raw) {
+  if (streamBusy) return;
+  const SC = window.TunaStreamCore;
+  const url = SC.normalize(raw);
+  if (!SC.looksLikeUrl(url)) {
+    streamStatus("That doesn't look like a link. Paste a full https:// link.", true);
+    return;
+  }
+  let host = '';
+  try { host = new URL(url).hostname; } catch (_) {}
+  if (SC.isBlockedHost(host)) {
+    streamStatus('Private/local addresses are blocked.', true);
+    return;
+  }
+  streamBusy = true;
+  $('streamResults').innerHTML = '';
+  streamStatus('⏳ Looking for videos in that link…');
+  try {
+    if (SC.isDirectVideo(url)) {
+      const t = SC.fileTitleOf(url) || SC.hostOf(url);
+      streamStatus('🎬 Found 1 video — pick it to play:');
+      showStreamResults([{ url, title: t, kind: SC.kindOf(url),
+                           source: 'Direct link', host: SC.hostOf(url) }]);
+      return;
+    }
+    if (!window.tunaBridge || !tunaBridge.streamFetch)
+      throw new Error('Stream fetch unavailable in this build.');
+    const r = await tunaBridge.streamFetch(url);
+    if (!r || !r.ok) {
+      streamStatus(r && r.error === 'blocked-host'
+        ? 'That link points to a private/local address and was blocked.'
+        : r && r.error === 'timeout'
+          ? 'The site took too long to answer. Try again or paste a direct video link.'
+          : 'Could not open that link (' + ((r && (r.error || ('HTTP ' + r.status))) || 'error') +
+            '). Try a direct video link instead.', true);
+      return;
+    }
+    if (r.direct) {
+      const finalUrl = r.finalUrl || url;
+      const t = SC.fileTitleOf(finalUrl) || SC.hostOf(finalUrl);
+      streamStatus('🎬 Found 1 video — pick it to play:');
+      showStreamResults([{ url: finalUrl, title: t,
+        kind: /mpegurl/.test(r.contentType || '') ? 'HLS stream'
+            : /dash/.test(r.contentType || '') ? 'DASH stream' : SC.kindOf(finalUrl),
+        source: 'Direct link', host: SC.hostOf(finalUrl) }]);
+      return;
+    }
+    const found = SC.extractVideosFromHtml(r.body || '', r.finalUrl || url);
+    if (!found.length) {
+      streamStatus('No videos found in that link. The page may be protected ' +
+        '(DRM/login) or need its own player. Try a direct video link (mp4/m3u8).', true);
+      return;
+    }
+    streamStatus('🎬 Found ' + found.length +
+      (found.length === 1 ? ' video' : ' videos') + ' — pick one to play:');
+    showStreamResults(found);
+  } catch (err) {
+    streamStatus('Could not open that link. Check it and try again, or paste a direct video link.', true);
+  } finally { streamBusy = false; }
+}
+$('streamForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  resolveStreamLink($('streamInput').value);
+});
+$('btnStreamPaste').addEventListener('click', async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text && text.trim()) { $('streamInput').value = text.trim(); $('streamInput').focus(); }
+    else toast('Clipboard is empty.');
+  } catch (_) { toast('Clipboard is empty.'); }
+});
+
+// ---------- Live channel preview (conservative: one muted player) ----------
+// Fixed 16:9 box, object-fit:cover (no stretch). Starts only after the
+// pointer/focus rests 900ms on a Live card; stops on leave/blur/tab/play.
+let previewTimer = null, previewHls = null, previewKey = null;
+function schedulePreview(item) {
+  if (!item || item.type !== 'live' || S.playCtx) return;
+  if (!$('playerView').classList.contains('hidden')) return;
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(() => startPreview(item), 900);
+}
+function cancelPreview(item) {
+  clearTimeout(previewTimer);
+  if (!item || previewKey === item.key) stopPreview();
+}
+function startPreview(item) {
+  const url = itemUrl(item);
+  const ext = ((url.split('?')[0].match(/\.([a-z0-9]+)$/i) || [])[1] || '').toLowerCase();
+  if (['mkv', 'avi', 'wmv', 'flv', 'ts', 'm2ts', 'mpd'].includes(ext)) return;
+  stopPreview();
+  previewKey = item.key;
+  const box = $('channelPreview'), pv = $('previewVideo');
+  $('previewLabel').textContent = '📺 ' + item.title;
+  box.classList.remove('hidden');
+  pv.muted = true;
+  if ((ext === 'm3u8' || !ext) && window.Hls && Hls.isSupported()) {
+    previewHls = new Hls({ enableWorker: true, maxBufferLength: 10,
+                           capLevelToPlayerSize: true });
+    previewHls.loadSource(url);
+    previewHls.attachMedia(pv);
+    previewHls.on(Hls.Events.ERROR, (_e, d) => { if (d && d.fatal) stopPreview(); });
+  } else {
+    pv.src = url;
+  }
+  pv.play().catch(() => {});
+}
+function stopPreview() {
+  clearTimeout(previewTimer);
+  previewKey = null;
+  if (previewHls) { try { previewHls.destroy(); } catch (_) {} previewHls = null; }
+  const pv = $('previewVideo'), box = $('channelPreview');
+  if (pv) { try { pv.pause(); pv.removeAttribute('src'); pv.load(); } catch (_) {} }
+  if (box) box.classList.add('hidden');
+}
+$('content').addEventListener('scroll', () => stopPreview(), { passive: true });
 
 // ---------- settings ----------
 const SETTINGS = Object.assign(
@@ -1117,6 +1384,19 @@ setTimeout(() => checkForUpdates(false), 4000);
 
 
 
+// Sleep timer (parity with TV): cycles Off/15/30/45/60, pauses playback.
+let sleepTimer = null, sleepMins = 0;
+$('btnSleep').addEventListener('click', () => {
+  const steps = [0, 15, 30, 45, 60];
+  sleepMins = steps[(steps.indexOf(sleepMins) + 1) % steps.length];
+  clearTimeout(sleepTimer);
+  $('btnSleep').textContent = sleepMins ? '🌙' + sleepMins : '🌙';
+  if (sleepMins) {
+    toast('Sleep timer: ' + sleepMins + ' min / مؤقت نوم');
+    sleepTimer = setTimeout(() => { video.pause(); toast('💤 Sleep timer — paused'); }, sleepMins * 60000);
+  } else toast('Sleep timer off');
+});
+
 // ---------- boot: restore saved login ----------
 (async function boot() {
   const saved = store.get('login', null);
@@ -1145,15 +1425,3 @@ setTimeout(() => checkForUpdates(false), 4000);
 
 })();
 
-// Sleep timer (parity with TV): cycles Off/15/30/45/60, pauses playback.
-let sleepTimer = null, sleepMins = 0;
-$('btnSleep').addEventListener('click', () => {
-  const steps = [0, 15, 30, 45, 60];
-  sleepMins = steps[(steps.indexOf(sleepMins) + 1) % steps.length];
-  clearTimeout(sleepTimer);
-  $('btnSleep').textContent = sleepMins ? '🌙' + sleepMins : '🌙';
-  if (sleepMins) {
-    toast('Sleep timer: ' + sleepMins + ' min / مؤقت نوم');
-    sleepTimer = setTimeout(() => { video.pause(); toast('💤 Sleep timer — paused'); }, sleepMins * 60000);
-  } else toast('Sleep timer off');
-});

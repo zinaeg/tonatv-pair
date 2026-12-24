@@ -87,3 +87,5 @@ try {
 // TunaTv 3.3: trigger TV APK decode.
 
 // TunaTv 3.4: trigger TV APK decode (hotfix, 3.2 base).
+
+// TunaTv 3.5: trigger TV APK decode and Windows 3.5 build.

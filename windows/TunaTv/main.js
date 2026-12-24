@@ -9,8 +9,10 @@ const fs = require('fs');
 const { spawn } = require('child_process');
 const os = require('os');
 const updateCore = require('./update-core');
+const streamCore = require('./stream-core');
+const dns = require('dns').promises;
 
-const VERSION = '2.9';
+const VERSION = '3.5';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
@@ -185,6 +187,103 @@ ipcMain.handle('net-fetch', async (_event, url) => {
   });
 });
 
+
+
+// --- Stream page fetch (user-pasted legitimate link) ----------------------
+// Fetches ONE page the user pasted so the renderer can list exposed videos
+// for manual picking. SSRF-guarded: literal private/local hosts rejected,
+// DNS answers checked, every redirect re-validated, 12s timeout, 1.5MB cap.
+// Direct video responses are reported without downloading the media.
+// (Residual: DNS TOCTOU between check and connect cannot be pinned via
+// Electron net; the guard still blocks literal/resolved private targets.)
+async function assertPublicHost(hostname) {
+  if (streamCore.isBlockedHost(hostname)) throw new Error('blocked-host');
+  let addrs;
+  try { addrs = await dns.lookup(hostname, { all: true, verbatim: true }); }
+  catch (_) { throw new Error('dns-failed'); }
+  if (!addrs.length || addrs.some((a) => streamCore.isBlockedHost(a.address)))
+    throw new Error('blocked-host');
+}
+function streamFetchOnce(url) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+    let request;
+    try { request = net.request({ method: 'GET', url, redirect: 'manual' }); }
+    catch (e) { done({ ok: false, error: String(e && e.message || e) }); return; }
+    request.setHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) TunaTv/' + VERSION);
+    request.setHeader('Accept', 'text/html,application/xhtml+xml,*/*;q=0.8');
+    const chunks = []; let total = 0;
+    const MAX = 1536 * 1024;
+    const timer = setTimeout(() => {
+      try { request.abort(); } catch (_) {}
+      done({ ok: false, error: 'timeout' });
+    }, 12000);
+    request.on('response', (response) => {
+      const status = response.statusCode;
+      const type = String(response.headers['content-type'] || '').toLowerCase();
+      const location = response.headers.location;
+      if (status >= 300 && status < 400 && location) {
+        clearTimeout(timer);
+        try { request.abort(); } catch (_) {}
+        done({ ok: true, redirect: Array.isArray(location) ? location[0] : location, status });
+        return;
+      }
+      if (type.startsWith('video/') || type.includes('mpegurl') || type.includes('dash+xml')) {
+        clearTimeout(timer);
+        try { request.abort(); } catch (_) {}
+        done({ ok: true, direct: true, status, contentType: type, finalUrl: url });
+        return;
+      }
+      response.on('data', (chunk) => {
+        total += chunk.length;
+        if (total > MAX) { // keep what we have; extractor scans the head
+          clearTimeout(timer);
+          try { request.abort(); } catch (_) {}
+          done({ ok: true, status, contentType: type, finalUrl: url,
+                 body: Buffer.concat(chunks).toString('utf8') });
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.on('end', () => {
+        clearTimeout(timer);
+        done({ ok: status >= 200 && status < 300, status, contentType: type,
+               finalUrl: url, body: Buffer.concat(chunks).toString('utf8'),
+               error: status >= 200 && status < 300 ? '' : 'http-' + status });
+      });
+      response.on('error', (err) => {
+        clearTimeout(timer);
+        done({ ok: false, status, error: String(err && err.message || err) });
+      });
+    });
+    request.on('error', (err) => {
+      clearTimeout(timer);
+      done({ ok: false, error: String(err && err.message || err) });
+    });
+    request.end();
+  });
+}
+ipcMain.handle('stream-fetch', async (_event, rawUrl) => {
+  let url = String(rawUrl || '');
+  for (let hop = 0; hop <= 5; hop++) {
+    let u;
+    try { u = new URL(url); } catch (_) { return { ok: false, error: 'bad-url' }; }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:')
+      return { ok: false, error: 'bad-url' };
+    if (u.username || u.password) return { ok: false, error: 'blocked-host' };
+    try { await assertPublicHost(u.hostname); }
+    catch (e) { return { ok: false, error: e.message }; }
+    const r = await streamFetchOnce(u.href);
+    if (r.redirect) {
+      try { url = new URL(r.redirect, u.href).href; }
+      catch (_) { return { ok: false, error: 'bad-redirect' }; }
+      continue;
+    }
+    return r;
+  }
+  return { ok: false, error: 'too-many-redirects' };
+});
 
 // --- Bundled mpv for MKV/AVI/WMV/FLV ---------------------------------------
 // Chromium cannot decode most MKV/AVI, so those titles play in the bundled

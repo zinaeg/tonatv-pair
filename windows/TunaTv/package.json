@@ -2,7 +2,7 @@
   "author": "TunaTv",
   "build": {
     "appId": "com.abdelrahman.tunatv",
-    "artifactName": "TunaTv-${version}-portable.exe",
+    "artifactName": "TunaTv-Setup.exe",
     "files": [
       "main.js",
       "preload.js",
@@ -15,19 +15,16 @@
       "assets/**/*",
       "package.json"
     ],
-    "portable": {
-      "artifactName": "TunaTv-portable.exe"
-    },
     "productName": "TunaTv",
     "win": {
       "icon": "assets/icon.ico",
       "signAndEditExecutable": true,
       "target": [
         {
+          "target": "nsis",
           "arch": [
             "x64"
-          ],
-          "target": "portable"
+          ]
         }
       ],
       "executableName": "TunaTv"
@@ -41,6 +38,21 @@
           "**/*"
         ]
       }
+    ],
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "artifactName": "TunaTv-Setup.exe"
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://github.com/zinaeg/tonatv-pair/releases/download/windows-latest/"
+      }
     ]
   },
   "description": "TunaTv — IPTV player for your own subscription (Xtream Codes / M3U)",
@@ -53,11 +65,14 @@
   "name": "tunatv",
   "private": true,
   "scripts": {
-    "dist": "electron-builder --win portable",
+    "dist": "electron-builder --win nsis",
     "dist:dir": "electron-builder --win dir",
     "start": "electron .",
     "test": "node --test tests/stream-update.test.js tests/update-install.test.js tests/player.test.js tests/player-ui.test.js tests/poster.test.js tests/rows-ui.test.js"
   },
-  "version": "3.8.0",
-  "productName": "TunaTv"
+  "version": "3.9.0",
+  "productName": "TunaTv",
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  }
 }

@@ -13,9 +13,11 @@ const updateCore = require('./update-core');
 const streamCore = require('./stream-core');
 const playerCore = require('./player-core');
 const posterCore = require('./poster-core');
+let autoUpdater = null;
+try { autoUpdater = require('electron-updater').autoUpdater; } catch (_) {}
 const dns = require('dns').promises;
 
-const VERSION = '3.8';
+const VERSION = '3.9';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
@@ -416,6 +418,24 @@ function updateLogPath() {
   return path.join(app.getPath('userData'), 'update-helper.log');
 }
 
+// 3.9+: installed (NSIS) builds update through electron-updater, the
+// battle-tested mechanism: it downloads the new installer, verifies it,
+// quits, runs the installer silently and relaunches. The old portable
+// self-swap via a detached PowerShell helper failed on the user's real
+// Windows twice (helper did not survive/relaunch), so portable builds
+// now only point at the one-time installer download.
+function isInstalledBuild() {
+  return app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE && !!autoUpdater;
+}
+function setupAutoUpdater() {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.setFeedURL({
+    provider: 'generic',
+    url: 'https://github.com/zinaeg/tonatv-pair/releases/download/windows-latest/'
+  });
+}
+
 ipcMain.handle('check-update', async () => {
   try {
     const resp = await net.fetch(UPDATE_MANIFEST_URL + '?t=' + Date.now(), {
@@ -424,7 +444,14 @@ ipcMain.handle('check-update', async () => {
     if (!resp.ok) return { ok: false, current: VERSION, error: 'http-' + resp.status };
     const manifest = updateCore.parseManifest(await resp.json());
     if (!manifest) return { ok: false, current: VERSION, error: 'bad-manifest' };
-    const available = updateCore.isUpdateAvailable(VERSION, manifest);
+    let available = updateCore.isUpdateAvailable(VERSION, manifest);
+    if (available && isInstalledBuild()) {
+      setupAutoUpdater();
+      const r = await autoUpdater.checkForUpdates();
+      const v = r && r.updateInfo && r.updateInfo.version;
+      available = !!v && updateCore.compareVersions(v, VERSION) > 0;
+      if (available) manifest.version = String(v).replace(/\.0$/, '');
+    }
     pendingUpdate = available ? manifest : null;
     return { ok: true, current: VERSION, available, version: manifest.version, notes: manifest.notes, url: manifest.url };
   } catch (e) {
@@ -466,6 +493,24 @@ ipcMain.handle('apply-update', async (event) => {
   };
   if (!pendingUpdate) return { ok: false, error: 'no-update' };
   if (applyInFlight) return { ok: false, error: 'already-updating', url: pendingUpdate.url };
+  if (isInstalledBuild()) {
+    applyInFlight = true;
+    try {
+      setupAutoUpdater();
+      const onProgress = (p) => send(Math.min(99, Math.floor(p.percent || 0)), 'download');
+      autoUpdater.on('download-progress', onProgress);
+      send(0, 'download');
+      await autoUpdater.downloadUpdate();
+      autoUpdater.removeListener('download-progress', onProgress);
+      send(100, 'install');
+      // Silent NSIS install + relaunch, handled by electron-updater.
+      setTimeout(() => autoUpdater.quitAndInstall(true, true), 400);
+      return { ok: true };
+    } catch (e) {
+      applyInFlight = false;
+      return { ok: false, error: String(e && e.message || e), url: pendingUpdate.url };
+    }
+  }
   // Hash is mandatory: refuse before downloading anything.
   if (!updateCore.isValidSha256(pendingUpdate.sha256 || ''))
     return { ok: false, error: 'hash-missing', url: pendingUpdate.url };

@@ -13,11 +13,9 @@ const updateCore = require('./update-core');
 const streamCore = require('./stream-core');
 const playerCore = require('./player-core');
 const posterCore = require('./poster-core');
-let autoUpdater = null;
-try { autoUpdater = require('electron-updater').autoUpdater; } catch (_) {}
 const dns = require('dns').promises;
 
-const VERSION = '3.9.2';
+const VERSION = '3.9.4';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
@@ -482,26 +480,9 @@ function updateStatePath() {
   return path.join(app.getPath('userData'), 'update-state.json');
 }
 function updateLogPath() {
-  return path.join(app.getPath('userData'), 'update-helper.log');
+  return path.join(app.getPath('userData'), 'update.log');
 }
 
-// 3.9+: installed (NSIS) builds update through electron-updater, the
-// battle-tested mechanism: it downloads the new installer, verifies it,
-// quits, runs the installer silently and relaunches. The old portable
-// self-swap via a detached PowerShell helper failed on the user's real
-// Windows twice (helper did not survive/relaunch), so portable builds
-// now only point at the one-time installer download.
-function isInstalledBuild() {
-  return app.isPackaged && !process.env.PORTABLE_EXECUTABLE_FILE && !!autoUpdater;
-}
-function setupAutoUpdater() {
-  autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = false;
-  autoUpdater.setFeedURL({
-    provider: 'generic',
-    url: 'https://github.com/zinaeg/tonatv-pair/releases/download/windows-latest/'
-  });
-}
 
 ipcMain.handle('check-update', async () => {
   try {
@@ -511,14 +492,7 @@ ipcMain.handle('check-update', async () => {
     if (!resp.ok) return { ok: false, current: VERSION, error: 'http-' + resp.status };
     const manifest = updateCore.parseManifest(await resp.json());
     if (!manifest) return { ok: false, current: VERSION, error: 'bad-manifest' };
-    let available = updateCore.isUpdateAvailable(VERSION, manifest);
-    if (available && isInstalledBuild()) {
-      setupAutoUpdater();
-      const r = await autoUpdater.checkForUpdates();
-      const v = r && r.updateInfo && r.updateInfo.version;
-      available = !!v && updateCore.compareVersions(v, VERSION) > 0;
-      if (available) manifest.version = String(v).replace(/\.0$/, '');
-    }
+    const available = updateCore.isUpdateAvailable(VERSION, manifest);
     pendingUpdate = available ? manifest : null;
     return { ok: true, current: VERSION, available, version: manifest.version, notes: manifest.notes, url: manifest.url };
   } catch (e) {
@@ -560,55 +534,15 @@ ipcMain.handle('apply-update', async (event) => {
   };
   if (!pendingUpdate) return { ok: false, error: 'no-update' };
   if (applyInFlight) return { ok: false, error: 'already-updating', url: pendingUpdate.url };
-  if (isInstalledBuild()) {
-    applyInFlight = true;
-    try {
-      setupAutoUpdater();
-      const onProgress = (p) => send(Math.min(99, Math.floor(p.percent || 0)), 'download');
-      autoUpdater.on('download-progress', onProgress);
-      send(0, 'download');
-      await autoUpdater.downloadUpdate();
-      autoUpdater.removeListener('download-progress', onProgress);
-      send(100, 'install');
-      // Silent NSIS install + relaunch, handled by electron-updater.
-      setTimeout(() => autoUpdater.quitAndInstall(true, true), 400);
-      return { ok: true };
-    } catch (e) {
-      applyInFlight = false;
-      return { ok: false, error: String(e && e.message || e), url: pendingUpdate.url };
-    }
-  }
   // Hash is mandatory: refuse before downloading anything.
   if (!updateCore.isValidSha256(pendingUpdate.sha256 || ''))
     return { ok: false, error: 'hash-missing', url: pendingUpdate.url };
-  // The file to replace is the portable exe the user opens, never the
-  // extracted copy in %TEMP% (the stub deletes that on exit).
-  const resolved = updateCore.resolveUpdateTarget(process.env, process.execPath, app.isPackaged);
-  if (!resolved.ok) return { ok: false, error: resolved.error, url: pendingUpdate.url };
-  const target = resolved.target;
-  // Pre-flight while the app is still open, so failures are a clear dialog
-  // with the manual link, not a closed app: target exists and its folder
-  // accepts the staging/backup files the helper will create there.
-  try {
-    if (!fs.statSync(target).isFile()) throw new Error('target-missing');
-  } catch (_) {
-    return { ok: false, error: 'target-missing', url: pendingUpdate.url };
-  }
-  const probe = target + '.tunatv-probe-' + process.pid;
-  try {
-    fs.writeFileSync(probe, 'tunatv');
-    fs.unlinkSync(probe);
-  } catch (_) {
-    try { fs.unlinkSync(probe); } catch (_) {}
-    return { ok: false, error: 'target-dir-not-writable', url: pendingUpdate.url };
-  }
-
   applyInFlight = true;
   let quitScheduled = false;
   const updatesDir = path.join(app.getPath('userData'), 'updates');
   try { fs.mkdirSync(updatesDir, { recursive: true }); } catch (_) {}
   const tmpExe = path.join(updatesDir,
-    'TunaTv-update-' + pendingUpdate.version + '-' + process.pid + '-' + Date.now() + '.exe');
+    'TunaTv-Setup-' + pendingUpdate.version + '-' + process.pid + '-' + Date.now() + '.exe');
   try {
     send(0, 'download');
     const resp = await net.fetch(pendingUpdate.url, {
@@ -653,51 +587,43 @@ ipcMain.handle('apply-update', async (event) => {
       error: '',
       fromVersion: VERSION,
       toVersion: pendingUpdate.version,
-      target,
-      backup: target + '.tunatv-old',
+      target: tmpExe,
+      backup: '',
       startedAtMs: Date.now()
     }), 'utf8');
-    // Copy this app to userData and launch the copy as the update helper
-    // via cmd "start" (independent process). No PowerShell, no .ps1 in
-    // %TEMP% for antivirus/policy/stub cleanup to kill silently.
-    const helperDir = path.join(app.getPath('userData'), 'update-helper-app');
-    try {
-      fs.rmSync(helperDir, { recursive: true, force: true });
-      fs.cpSync(path.dirname(process.execPath), helperDir, { recursive: true });
-    } catch (e) {
-      return { ok: false, error: 'helper-copy-failed', url: pendingUpdate.url };
-    }
-    const helperExe = path.join(helperDir, path.basename(process.execPath));
-    const cfg = Buffer.from(JSON.stringify({
-      src: tmpExe, dst: target, logPath: updateLogPath(),
-      statePath: updateStatePath(), pid: process.pid,
-      expectedSha256: pendingUpdate.sha256,
-      fromVersion: VERSION, toVersion: pendingUpdate.version
-    }), 'utf8').toString('base64');
+    // 3.9.4: ONE simple mechanism. The release file is the NSIS
+    // per-user installer (it was always an installer, just misnamed
+    // "portable", and electron-updater died on the missing latest.yml,
+    // killing the whole update check). Download -> hash-verify ->
+    // launch the installer silently with --force-run -> quit. NSIS
+    // replaces the installed app in its fixed folder and relaunches
+    // it; userData (login/settings/Continue Watching) is untouched.
+    // Every phase is logged to userData/update.log so any failure
+    // has a clear reason the user can send.
+    const logLine = (m) => { try { fs.appendFileSync(updateLogPath(), new Date().toISOString() + ' ' + m + '\n'); } catch (_) {} };
+    logLine('update ' + VERSION + ' -> ' + pendingUpdate.version + ' installer=' + tmpExe);
     const spawned = await new Promise((resolve) => {
       let settled = false;
       const done = (v) => { if (!settled) { settled = true; resolve(v); } };
       let child;
       try {
-        child = spawn('cmd.exe',
-          ['/c', 'start', '', '/min', helperExe, '--tunatv-update-helper=' + cfg],
+        child = spawn(tmpExe, ['/S', '--force-run'],
           { detached: true, stdio: 'ignore', windowsHide: true });
-      } catch (_) { done(false); return; }
-      child.once('spawn', () => { child.unref(); done(true); });
-      child.once('error', () => done(false));
+      } catch (e) { logLine('installer spawn threw: ' + String(e && e.message || e)); done(false); return; }
+      child.once('spawn', () => { child.unref(); logLine('installer spawned pid=' + child.pid); done(true); });
+      child.once('error', (e) => { logLine('installer spawn error: ' + String(e && e.message || e)); done(false); });
       setTimeout(() => done(false), 10000);
     });
     if (!spawned) {
-      try { fs.unlinkSync(tmpExe); } catch (_) {}
       try { fs.unlinkSync(updateStatePath()); } catch (_) {}
-      return { ok: false, error: 'helper-spawn-failed', url: pendingUpdate.url };
+      return { ok: false, error: 'installer-spawn-failed', url: pendingUpdate.url, logPath: updateLogPath() };
     }
     quitScheduled = true;
     setTimeout(() => app.quit(), 400);
     return { ok: true };
   } catch (e) {
     try { fs.unlinkSync(tmpExe); } catch (_) {}
-    return { ok: false, error: String(e && e.message || e), url: pendingUpdate.url };
+    return { ok: false, error: String(e && e.message || e), url: pendingUpdate.url, logPath: updateLogPath() };
   } finally {
     if (!quitScheduled) applyInFlight = false;
   }

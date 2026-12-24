@@ -312,7 +312,7 @@ test('CSS: player A floating glass bar, red seek, auto-hide rules', () => {
   assert.match(css, /#playerLoading\{/);
   assert.match(html, /id="playerLoading"/);
   assert.match(html, /player-core\.js/);
-  assert.match(html, /TunaTv 3\.9\.2/);
+  assert.ok(html.includes('TunaTv ' + JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version));
   for (const id of ['btnPlayPause', 'btnSubs', 'btnAudio', 'btnEpisodes', 'btnSleep', 'btnFullscreen', 'seekBar', 'timeLabel', 'remainLabel']) {
     assert.ok(html.includes('id="' + id + '"'), id + ' present');
   }

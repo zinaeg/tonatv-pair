@@ -310,3 +310,24 @@ test('update: startup verdicts (confirm, still-old, failed, pending)', () => {
     'confirm-success');
   assert.equal(UC.decideStartupUpdate(null, '3.7', now).action, 'none');
 });
+
+// 3.9.4 regression locks: the release file was always an NSIS installer
+// misnamed "portable", latest.yml was never published (404), and
+// electron-updater throwing inside check-update killed the whole update
+// offer on the user's PC. One mechanism now: manifest -> download ->
+// hash -> silent installer -> quit. No electron-updater, no exe swap.
+test('3.9.4 update path is installer-only, no electron-updater', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  assert.ok(!main.includes("require('electron-updater')"));
+  assert.ok(!main.includes('checkForUpdates'));
+  assert.ok(main.includes("spawn(tmpExe, ['/S', '--force-run']"));
+  assert.ok(main.includes('installer-spawn-failed'));
+  assert.ok(main.includes("'update.log'"));
+  assert.equal(pkg.build.artifactName, 'TunaTv-Setup.exe');
+  assert.ok(!pkg.dependencies || !pkg.dependencies['electron-updater']);
+  // Version consistency: main VERSION must equal package version
+  // (3.9.3 shipped with VERSION 3.9.2, so it always offered itself).
+  const m = main.match(/const VERSION = '([^']+)'/);
+  assert.equal(m[1], pkg.version);
+});

@@ -1878,6 +1878,7 @@ function updateErrorText(code) {
     'still-old-version': 'التحديث اتسجل إنه خلص بس اللي فتحت هي النسخة القديمة. جرّب التحديث تاني أو نزّل يدوي.',
     'helper-did-not-finish': 'التحديث اللي فات مكملش، وإنت لسه على النسخة الحالية زي ما هي. جرّب تاني أو نزّل يدوي.',
     'already-updating': 'فيه تحديث شغال أصلاً، استنى يخلص.',
+    'installer-spawn-failed': 'مثبّت التحديث مقدرش يشتغل، فالبرنامج فضل زي ما هو ومحصلش أي تغيير. نزّل يدوي من اللينك.',
     'no-update': 'مفيش تحديث جاهز دلوقتي.'
   };
   if (map[code]) return map[code];
@@ -1896,7 +1897,7 @@ $('updateNow').addEventListener('click', async () => {
   $('updateNow').textContent = 'جرّب تاني';
   $('updateProgressWrap').classList.add('hidden');
   const err = $('updateError');
-  err.textContent = updateErrorText(r && r.error);
+  err.textContent = updateErrorText(r && r.error) + (r && r.logPath ? ' (لوج التحديث: ' + r.logPath + ')' : '');
   err.classList.remove('hidden');
   if (r && r.url) { lastUpdateInfo.url = r.url; $('updateManual').classList.remove('hidden'); }
 });

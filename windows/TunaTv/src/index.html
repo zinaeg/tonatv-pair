@@ -50,12 +50,14 @@
     </form>
     <p id="loginError" class="errorText hidden"></p>
     <p class="loginNote">🔒 Your login is stored only on this PC. TunaTv has no channels of its own — it plays your subscription only.</p>
-    <p class="versionLabel">TunaTv 3.5 · Windows</p>
+    <p class="versionLabel">TunaTv 3.6 · Windows</p>
   </div>
 </section>
 
 <!-- APP SHELL -->
 <section id="appView" class="view hidden">
+  <div id="edgeHover" title="Menu"></div>
+  <div id="sideScrim" class="hidden"></div>
   <aside id="sidebar" class="glass">
     <div class="brand">
       <img id="railCat" src="../assets/tuna.png" alt="Tuna">
@@ -71,12 +73,17 @@
       <button id="btnSettings" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><span>Settings</span></button>
     </nav>
     <div class="sideDivider"></div>
-    <div id="catList"></div>
+    <div id="accountInfo" class="accountInfo"></div>
     <button id="btnLogout" class="mainTab logoutTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></span><span>Logout</span></button>
-    <p class="versionLabel side">TunaTv 3.5</p>
+    <p class="versionLabel side">TunaTv 3.6</p>
   </aside>
   <div id="mainCol">
     <header id="topbar">
+      <div class="topLeft">
+        <button id="btnMenu" title="Menu / القائمة" aria-label="Menu">☰</button>
+        <span class="brandMini"><img src="../assets/tuna.png" alt="">Tuna<span>Tv</span></span>
+        <button id="btnCats" class="hidden" title="Categories / التصنيفات">☰ Categories</button>
+      </div>
       <div class="topActions">
         <input id="searchInput" type="text" placeholder="Search… / ابحث">
         <button id="btnWhatsNew" title="What's new / الجديد">🔔<span id="whatsNewBadge" class="hidden"></span></button>
@@ -103,6 +110,11 @@
         <p id="streamStatus" class="meta hidden"></p>
         <div id="streamResults"></div>
         <p class="meta streamNote">Note: some sites protect their videos (DRM, login, or heavy JavaScript players) — no videos may be found there. A direct video link works best.</p>
+      </div>
+      <div id="catPanel" class="glass hidden">
+        <div class="catPanelHead"><span id="catPanelTitle">Categories</span>
+          <button id="catPanelClose" title="Close">✕</button></div>
+        <div id="catList"></div>
       </div>
       <div id="emptyState" class="hidden">
         <img src="../assets/tuna-movie.png" alt="Tuna">
@@ -147,7 +159,7 @@
       <button id="setClearFav" class="ghostBtn danger">Clear / مسح</button></div>
 
     <h3>ℹ About / عن التطبيق</h3>
-    <p class="meta">TunaTv 3.5 for Windows — player for your own subscription only.
+    <p class="meta">TunaTv 3.6 for Windows — player for your own subscription only.
     MKV/AVI play in the bundled mpv player. Subtitles, TV sync, match alerts
     and the full outfit wardrobe are on the TV app for now.
     بياناتك على جهازك بس، ومفيش قنوات جوه التطبيق.</p>
@@ -186,22 +198,38 @@
 <!-- PLAYER -->
 <section id="playerView" class="view hidden">
   <video id="video" playsinline></video>
+  <div id="playerShadeTop"></div>
+  <div id="playerShadeBottom"></div>
   <div id="playerTop" class="playerBar">
-    <button id="playerBack">← Back</button>
+    <button id="playerBack" title="Back / رجوع">←</button>
     <span id="playerTitle"></span>
   </div>
   <div id="playerError" class="hidden"></div>
+  <div id="centerFlash" class="hidden">▶</div>
   <button id="skipIntro" class="hidden">Skip Intro ⏭ +85s</button>
+  <div id="trackPanel" class="glass hidden"></div>
   <div id="playerControls" class="playerBar">
-    <button id="btnPrevEp" title="Previous episode">⏮</button>
-    <button id="btnPlayPause">⏸</button>
-    <button id="btnNextEp" title="Next episode">⏭</button>
-    <span id="timeLabel">0:00 / 0:00</span>
-    <input id="seekBar" type="range" min="0" max="1000" value="0">
-    <button id="btnMute">🔊</button>
-    <input id="volumeBar" type="range" min="0" max="100" value="100">
-    <button id="btnSleep" title="Sleep timer">🌙</button>
-    <button id="btnFullscreen">⛶</button>
+    <div class="seekRow">
+      <span id="timeLabel">0:00</span>
+      <input id="seekBar" type="range" min="0" max="1000" value="0">
+      <span id="remainLabel">-0:00</span>
+    </div>
+    <div class="controlsRow">
+      <div class="ctlGroup">
+        <button id="btnPlayPause" title="Play/Pause (Space)">⏸</button>
+        <button id="btnPrevEp" title="Previous episode">⏮</button>
+        <button id="btnNextEp" title="Next episode">⏭</button>
+        <button id="btnMute" title="Mute (M)">🔊</button>
+        <input id="volumeBar" type="range" min="0" max="100" value="100">
+      </div>
+      <div class="ctlGroup">
+        <button id="btnSubs" title="Subtitles / الترجمة">CC</button>
+        <button id="btnAudio" title="Audio / الصوتيات">🎧</button>
+        <button id="btnEpisodes" title="Episodes / الحلقات">☰</button>
+        <button id="btnSleep" title="Sleep timer">🌙</button>
+        <button id="btnFullscreen" title="Fullscreen (F)">⛶</button>
+      </div>
+    </div>
   </div>
 </section>
 

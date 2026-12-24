@@ -56,6 +56,6 @@
     "start": "electron .",
     "test": "node --test tests/stream-update.test.js"
   },
-  "version": "3.5.0",
+  "version": "3.6.0",
   "productName": "TunaTv"
 }

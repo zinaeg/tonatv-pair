@@ -84,4 +84,4 @@ with `nodeIntegration` off and `contextIsolation` on, while `webSecurity` is
 disabled so http streams play and cross-origin media is not blocked. External
 links open in the system browser; navigation away from the local UI is blocked.
 
-النسخة: **3.5** — Stream (لينك مشروع تختار منه فيديو بنفسك)، جرس What's new، انترو 3.5 ثانية، ومعاينة قناة Live ‏16:9 عند الوقوف عليها.
+النسخة: **3.6** — قائمة عائمة فوق المحتوى ولوحة تصنيفات عائمة، وبلاير شيك بثيم التطبيق الفحمي والأحمر (ترجمة/صوتيات/حلقات)، ومشغل MKV بيملأ الشاشة لوحده من غير بلاير تاني وراه.

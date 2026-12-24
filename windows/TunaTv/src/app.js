@@ -49,6 +49,7 @@ const INTRO_SLOGANS = [
     INTRO_SLOGANS[((idx % 6) + 6) % 6].toUpperCase();
   setTimeout(() => {
     const o = $('introOverlay');
+    if (!o) return;
     o.classList.add('introDone');
     setTimeout(() => o.remove(), 450);
   }, 3500);
@@ -177,6 +178,7 @@ async function xtreamLogin(server, user, pass) {
     throw new Error('السيرفر رفض الدخول — راجع اليوزرنيم والباسورد، أو الاشتراك منتهي.');
   }
   store.set('login', { mode: 'xtream', server: S.server, user: S.user, pass: S.pass });
+  if (info.exp_date) store.set('accountExp', Number(info.exp_date) || 0);
   return info;
 }
 async function m3uLogin(url) {
@@ -270,6 +272,35 @@ function setStatus(msg) {
   b.classList.toggle('hidden', !msg);
 }
 
+// ---------- overlay menu + floating categories (3.6) ----------
+function openMenu() { $('sidebar').classList.add('open'); $('sideScrim').classList.remove('hidden'); }
+function closeMenu() { $('sidebar').classList.remove('open'); $('sideScrim').classList.add('hidden'); }
+function menuOpen() { return $('sidebar').classList.contains('open'); }
+function openCats() {
+  if (!['live', 'movies', 'series'].includes(S.tab) || S.query) return;
+  $('catPanel').classList.remove('hidden');
+}
+function closeCats() { $('catPanel').classList.add('hidden'); }
+function renderAccountInfo() {
+  const el = $('accountInfo');
+  if (!el) return;
+  if (S.mode === 'xtream' && S.user) {
+    const exp = Number(store.get('accountExp', 0)) || 0;
+    const expTxt = exp ? new Date(exp * 1000).toLocaleDateString('en-GB') : '';
+    el.innerHTML = '<b>' + esc(S.user) + '</b><br>' + esc(S.server.replace(/^https?:\/\//, '')) +
+      (expTxt ? '<br>Expires / ينتهي: ' + esc(expTxt) : '');
+  } else if (S.mode === 'm3u') {
+    el.innerHTML = '<b>M3U playlist</b>';
+  } else el.innerHTML = '';
+}
+document.addEventListener('DOMContentLoaded', () => {});
+$('btnMenu').addEventListener('click', () => menuOpen() ? closeMenu() : openMenu());
+$('sideScrim').addEventListener('click', closeMenu);
+$('edgeHover').addEventListener('mouseenter', openMenu);
+$('btnCats').addEventListener('click', () =>
+  $('catPanel').classList.contains('hidden') ? openCats() : closeCats());
+$('catPanelClose').addEventListener('click', closeCats);
+
 // ---------- rendering ----------
 
 // Poster URLs from the provider are plain http / hotlink-protected and fail
@@ -320,21 +351,21 @@ function setBackdrop(url) {
 function renderCategories() {
   const list = $('catList');
   list.innerHTML = '';
-  if (S.tab === 'home' || S.tab === 'favorites' || S.tab === 'stream' || S.query) {
-    list.innerHTML = '<button class="catItem active">' +
-      (S.query ? '🔎 Search results' : S.tab === 'home' ? '🏠 Home' : S.tab === 'stream' ? '🔗 Stream' : '⭐ My List') + '</button>';
-    return;
-  }
+  const hasCats = ['live', 'movies', 'series'].includes(S.tab) && !S.query;
+  $('btnCats').classList.toggle('hidden', !hasCats);
+  if (!hasCats) { closeCats(); return; }
+  $('catPanelTitle').textContent =
+    { live: '📺 Live TV categories', movies: '🎬 Movie categories', series: '🍿 Series categories' }[S.tab];
   const all = document.createElement('button');
   all.className = 'catItem' + (S.category === 'all' ? ' active' : '');
   all.textContent = 'All';
-  all.addEventListener('click', () => { S.category = 'all'; renderCategories(); renderGrid(); });
+  all.addEventListener('click', () => { S.category = 'all'; renderCategories(); renderGrid(); closeCats(); });
   list.appendChild(all);
   for (const c of S.cats[S.tab]) {
     const b = document.createElement('button');
     b.className = 'catItem' + (S.category === c.id ? ' active' : '');
     b.textContent = c.name; b.title = c.name;
-    b.addEventListener('click', () => { S.category = c.id; renderCategories(); renderGrid(); });
+    b.addEventListener('click', () => { S.category = c.id; renderCategories(); renderGrid(); closeCats(); });
     list.appendChild(b);
   }
 }
@@ -463,6 +494,7 @@ function addRow(wrap, title, items) {
   wrap.appendChild(h); wrap.appendChild(row);
 }
 async function switchTab(tab) {
+  closeMenu();
   S.tab = tab; S.category = 'all';
   document.querySelectorAll('.mainTab').forEach(b =>
     b.classList.toggle('active', b.dataset.tab === tab));
@@ -489,6 +521,7 @@ async function switchTab(tab) {
       setStatus('');
       renderCategories();
       renderGrid();
+      openCats();
     }
   } catch (err) {
     setStatus('Could not load: ' + err.message + ' — check your connection/server and press ↻.');
@@ -690,11 +723,17 @@ function play(ctx) {
       ...S.recentLive.filter(r => r.key !== ctx.item.key)].slice(0, 20);
     store.set('recentLive', S.recentLive);
   }
-  show('playerView');
+  const _ext = ((ctx.url || '').split('?')[0].match(/\.([a-z0-9]+)$/i) || [])[1] || '';
+  const _mpvRoute = ['mkv', 'avi', 'wmv', 'flv', 'ts', 'm2ts', 'mpd'].includes(_ext.toLowerCase()) &&
+    SETTINGS.mpvPref !== 'internal';
+  if (!_mpvRoute) show('playerView');
   $('playerTitle').textContent = ctx.title;
   $('playerError').classList.add('hidden');
   $('btnPrevEp').style.display = ctx.episodes ? '' : 'none';
   $('btnNextEp').style.display = ctx.episodes ? '' : 'none';
+  $('btnEpisodes').style.display = ctx.episodes ? '' : 'none';
+  $('trackPanel').classList.add('hidden');
+  paintRange($('volumeBar')); paintRange($('seekBar'));
   $('seekBar').style.display = ctx.live ? 'none' : '';
   $('skipIntro').classList.add('hidden');
   stopHls();
@@ -744,7 +783,7 @@ async function playInMpv(ctx, url) {
   const key = ctx.posKey || ctx.item.key;
   const saved = S.positions[key];
   const startAt = (!ctx.live && saved && saved.pos > 30) ? saved.pos : 0;
-  playerError('▶ بيفتح في مشغل TunaTv (mpv)… اقفله عشان ترجع هنا. Opening in the bundled player…');
+  toast('▶ بيفتح المشغل… اقفله عشان ترجع هنا');
   if (!window.tunaBridge || !window.tunaBridge.playExternal) {
     playerError('Bundled player unavailable in this build.');
     return;
@@ -762,6 +801,7 @@ async function playInMpv(ctx, url) {
     }
     exitPlayer();
   } else {
+    show('playerView');
     playerError('Could not start the bundled player (' + ((r && r.error) || 'unknown') + '). ' +
       'مشغل MKV مش متاح في النسخة دي — حدّث TunaTv لآخر نسخة.');
   }
@@ -790,6 +830,7 @@ function savePosition() {
   }
 }
 function exitPlayer() {
+  $('trackPanel').classList.add('hidden');
   savePosition();
   stopHls();
   video.pause();
@@ -816,16 +857,23 @@ function pokeControls(sticky) {
   clearTimeout(controlsTimer);
   if (!sticky) {
     controlsTimer = setTimeout(() => {
-      if (!video.paused) $('playerView').classList.add('controlsHidden');
+      if (!video.paused) { $('playerView').classList.add('controlsHidden'); $('trackPanel').classList.add('hidden'); }
     }, 3200);
   }
 }
+function paintRange(el) {
+  const pct = el.max > el.min ? (el.value - el.min) / (el.max - el.min) * 100 : 0;
+  el.style.setProperty('--fill', pct + '%');
+}
 video.addEventListener('timeupdate', () => {
   const d = video.duration, t = video.currentTime;
-  $('timeLabel').textContent = fmtTime(t) + ' / ' + fmtTime(d);
+  const live = S.playCtx && S.playCtx.live;
+  $('timeLabel').textContent = live ? '🔴 LIVE' : fmtTime(t);
+  $('remainLabel').textContent = (!live && isFinite(d) && d > 0) ? '-' + fmtTime(Math.max(0, d - t)) : '';
   if (isFinite(d) && d > 0 && document.activeElement !== $('seekBar')) {
     $('seekBar').value = Math.round(t / d * 1000);
   }
+  paintRange($('seekBar'));
   // Skip Intro: visible early in non-live playback (first 3 minutes)
   const ctx = S.playCtx;
   $('skipIntro').textContent = 'Skip Intro ⏭ +' + (SETTINGS.skipSecs || 85) + 's';
@@ -850,7 +898,18 @@ video.addEventListener('error', () => {
   if (!ctx.live && !ctx._mpvTried) { ctx._mpvTried = true; playInMpv(ctx, ctx.url || ''); return; }
   playerError('Could not play this stream. The channel may be offline, or the link expired. Press Back and try another title.');
 });
-$('btnPlayPause').addEventListener('click', () => video.paused ? video.play() : video.pause());
+function flashCenter(icon) {
+  const f = $('centerFlash');
+  f.textContent = icon;
+  f.classList.remove('hidden');
+  f.style.animation = 'none'; void f.offsetWidth; f.style.animation = '';
+  clearTimeout(f._t); f._t = setTimeout(() => f.classList.add('hidden'), 560);
+}
+function togglePlay() {
+  if (video.paused) { video.play(); flashCenter('▶'); }
+  else { video.pause(); flashCenter('⏸'); }
+}
+$('btnPlayPause').addEventListener('click', togglePlay);
 $('btnPrevEp').addEventListener('click', () => stepEpisode(-1));
 $('btnNextEp').addEventListener('click', () => stepEpisode(1));
 $('playerBack').addEventListener('click', exitPlayer);
@@ -860,11 +919,13 @@ $('skipIntro').addEventListener('click', () => {
   toast('Skipped intro ⏭');
 });
 $('seekBar').addEventListener('input', (e) => {
+  paintRange(e.target);
   if (isFinite(video.duration) && video.duration > 0) {
     video.currentTime = Number(e.target.value) / 1000 * video.duration;
   }
 });
 $('volumeBar').addEventListener('input', (e) => {
+  paintRange(e.target);
   video.volume = Number(e.target.value) / 100;
   video.muted = video.volume === 0;
   $('btnMute').textContent = video.muted ? '🔇' : '🔊';
@@ -873,12 +934,69 @@ $('btnMute').addEventListener('click', () => {
   video.muted = !video.muted;
   $('btnMute').textContent = video.muted ? '🔇' : '🔊';
 });
+function showTrackPanel(title, rows, emptyMsg) {
+  const panel = $('trackPanel');
+  panel.innerHTML = '<h4>' + esc(title) + '</h4>';
+  if (!rows.length) {
+    const d = document.createElement('div');
+    d.className = 'trackEmpty'; d.textContent = emptyMsg;
+    panel.appendChild(d);
+  }
+  rows.forEach(r => {
+    const b = document.createElement('button');
+    b.className = 'trackRow' + (r.active ? ' active' : '');
+    b.innerHTML = '<span class="tick">' + (r.active ? '✓' : '') + '</span><span dir="auto"></span>';
+    b.querySelector('span:last-child').textContent = r.label;
+    b.addEventListener('click', () => { r.onPick(); panel.classList.add('hidden'); pokeControls(); });
+    panel.appendChild(b);
+  });
+  panel.classList.remove('hidden');
+  pokeControls(true);
+}
+$('btnSubs').addEventListener('click', () => {
+  const tracks = Array.from(video.textTracks || []);
+  const rows = [{ label: 'Off / من غير ترجمة', active: !tracks.some(t => t.mode === 'showing'),
+    onPick: () => tracks.forEach(t => { t.mode = 'disabled'; }) }];
+  tracks.forEach((t, i) => rows.push({
+    label: t.label || t.language || ('Subtitle ' + (i + 1)),
+    active: t.mode === 'showing',
+    onPick: () => tracks.forEach((x, j) => { x.mode = j === i ? 'showing' : 'disabled'; })
+  }));
+  showTrackPanel('Subtitles / الترجمة', tracks.length ? rows : [],
+    'No subtitle tracks in this stream. MKV titles open in the bundled player — press J there to switch subtitles. / مفيش ترجمة في الستريم ده.');
+});
+$('btnAudio').addEventListener('click', () => {
+  const tracks = video.audioTracks ? Array.from(video.audioTracks) : [];
+  const rows = tracks.map((t, i) => ({
+    label: t.label || t.language || ('Audio ' + (i + 1)),
+    active: !!t.enabled,
+    onPick: () => tracks.forEach((x, j) => { x.enabled = j === i; })
+  }));
+  showTrackPanel('Audio / الصوتيات', rows,
+    'One audio track only. MKV titles open in the bundled player — press # there to switch audio. / صوت واحد بس في الستريم ده.');
+});
+$('btnEpisodes').addEventListener('click', () => {
+  const ctx = S.playCtx;
+  if (!ctx || !ctx.episodes || !ctx.episodes.length) {
+    showTrackPanel('Episodes / الحلقات', [], 'Not a series episode. / ده مش مسلسل.');
+    return;
+  }
+  const rows = ctx.episodes.map((entry, i) => {
+    const ep = entry.ep || entry;
+    return {
+      label: 'S' + entry.season + 'E' + (ep.episode_num || '?') + (ep.title ? ' · ' + ep.title : ''),
+      active: i === ctx.epIndex,
+      onPick: () => { savePosition(); playEpisode(ctx.item, i); }
+    };
+  });
+  showTrackPanel('Episodes / الحلقات', rows, '');
+});
 $('btnFullscreen').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else $('playerView').requestFullscreen().catch(() => {});
 });
 $('playerView').addEventListener('mousemove', () => pokeControls());
-video.addEventListener('click', () => video.paused ? video.play() : video.pause());
+video.addEventListener('click', togglePlay);
 video.addEventListener('dblclick', () => $('btnFullscreen').click());
 document.addEventListener('keydown', (e) => {
   if ($('playerView').classList.contains('hidden')) {
@@ -887,7 +1005,7 @@ document.addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (e.key === ' ' || e.key === 'k') { e.preventDefault(); video.paused ? video.play() : video.pause(); }
+  if (e.key === ' ' || e.key === 'k') { e.preventDefault(); togglePlay(); }
   else if (e.key === 'ArrowRight') video.currentTime += 10;
   else if (e.key === 'ArrowLeft') video.currentTime -= 10;
   else if (e.key === 'ArrowUp') { video.volume = Math.min(1, video.volume + 0.1); $('volumeBar').value = video.volume * 100; }
@@ -910,6 +1028,7 @@ $('tabM3u').addEventListener('click', () => {
   loginError('');
 });
 async function enterApp() {
+  renderAccountInfo();
   show('appView');
   S.query = ''; $('searchInput').value = '';
   await switchTab('home');

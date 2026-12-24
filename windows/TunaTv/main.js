@@ -12,7 +12,7 @@ const updateCore = require('./update-core');
 const streamCore = require('./stream-core');
 const dns = require('dns').promises;
 
-const VERSION = '3.5';
+const VERSION = '3.6';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
@@ -310,27 +310,71 @@ ipcMain.handle('play-external', async (_event, opts) => {
   try { fs.mkdirSync(watchDir, { recursive: true }); } catch (_) {}
   const before = new Set();
   try { fs.readdirSync(watchDir).forEach((f) => before.add(f)); } catch (_) {}
+  // One player only, in the app theme (charcoal + TunaTv red): mpv fills
+  // the screen with a bottom-bar OSC tinted to match, Arabic subtitles
+  // preferred and styled readable above the bar, cursor auto-hides.
   const args = [
     '--title=' + title,
     '--force-media-title=' + title,
     '--save-position-on-quit',
     '--watch-later-directory=' + watchDir,
     '--osc=yes',
+    '--script-opts=osc-layout=bottombar,osc-seekbarstyle=bar,' +
+      'osc-seekbarkeyframes=no,osc-deadzonesize=0.85,osc-minmousemove=3,' +
+      'osc-vidscale=no,osc-scalefullscreen=1.15,osc-timems=no',
+    '--osd-bar=no',
+    '--osd-font=Segoe UI',
+    '--osd-font-size=34',
+    '--osd-color=#F7F0F4',
+    '--osd-border-color=#131013',
+    '--osd-back-color=#CC131013',
+    '--sub-font=Segoe UI',
+    '--sub-font-size=46',
+    '--sub-bold=yes',
+    '--sub-color=#FFFFFF',
+    '--sub-border-color=#131013',
+    '--sub-border-size=2.4',
+    '--sub-shadow-offset=1',
+    '--sub-pos=93',
+    '--sub-auto=fuzzy',
+    '--slang=ar,ara,arabic,eng',
+    '--alang=ar,ara,arabic,eng',
+    '--keepaspect=yes',
+    '--video-align-x=0',
+    '--video-align-y=0',
+    '--background=color',
+    '--background-color=#000000',
+    '--cursor-autohide=1500',
     '--input-default-bindings=yes',
+    '--screen=current',
+    '--fs-screen=current',
+    '--geometry=100%x100%+0+0',
+    '--autofit=100%x100%',
+    '--no-border',
     '--fullscreen'
   ];
   if (startAt > 0) args.push('--start=' + startAt);
   args.push('--', url);
   return new Promise((resolve) => {
     let child;
+    // Hide the app window while mpv plays so no second player/UI peeks
+    // out from behind it; restore + focus when mpv closes.
+    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+    const wasVisible = !!(win && win.isVisible());
+    if (win && wasVisible) win.hide();
+    const restore = () => {
+      if (win && wasVisible && !win.isDestroyed()) { win.show(); win.focus(); }
+    };
     try {
       child = spawn(exe, args, { windowsHide: false, stdio: 'ignore' });
     } catch (e) {
+      restore();
       resolve({ ok: false, error: String(e && e.message || e) });
       return;
     }
-    child.on('error', (e) => resolve({ ok: false, error: String(e && e.message || e) }));
+    child.on('error', (e) => { restore(); resolve({ ok: false, error: String(e && e.message || e) }); });
     child.on('close', (code) => {
+      restore();
       let pos = 0;
       try {
         const files = fs.readdirSync(watchDir)

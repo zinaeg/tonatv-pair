@@ -96,10 +96,77 @@ async function fetchPoster(rawUrl, fresh) {
   finally { imgInFlightReqs.delete(url); }
 }
 
+
+// --- Update helper mode (3.9) -------------------------------------------
+// The detached PowerShell helper failed on the user's real Windows twice:
+// the app closed and never came back. Root cause class: a hidden .ps1 in
+// %TEMP% spawned as a child of the portable extraction is exactly what
+// antivirus / execution policy / portable-stub process-tree cleanup kill
+// silently, and our 18/18 simulation never tested process survival.
+// Replacement: a copy of THIS app in userData, launched via cmd "start"
+// (independent process, no PowerShell, no script file), swaps the exe and
+// relaunches it. Args travel as one base64 JSON token (Arabic paths safe).
+const helperArg = process.argv.find((a) => a.startsWith('--tunatv-update-helper='));
+if (helperArg) {
+  try { app.setPath('userData', path.join(os.tmpdir(), 'tunatv-update-helper-profile')); } catch (_) {}
+  (async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    let cfg = {};
+    try { cfg = JSON.parse(Buffer.from(helperArg.split('=')[1], 'base64').toString('utf8')); } catch (_) {}
+    const dst = String(cfg.dst || ''), src = String(cfg.src || '');
+    const backup = dst + '.tunatv-old', staging = dst + '.tunatv-new';
+    const log = (m) => { try { fs.appendFileSync(cfg.logPath, new Date().toISOString() + ' ' + m + '\n'); } catch (_) {} };
+    const writeState = (state, error) => { try { fs.writeFileSync(cfg.statePath, JSON.stringify({ state, error: error || '', fromVersion: cfg.fromVersion, toVersion: cfg.toVersion, target: dst, backup, at: new Date().toISOString() })); } catch (_) {} };
+    const shaOf = (f) => new Promise((res, rej) => { const h = crypto.createHash('sha256'); const st = fs.createReadStream(f); st.on('data', (c) => h.update(c)); st.on('end', () => res(h.digest('hex'))); st.on('error', rej); });
+    const launch = (f) => spawn('cmd.exe', ['/c', 'start', '', f], { detached: true, stdio: 'ignore', windowsHide: true });
+    let swapped = false;
+    try {
+      log('app-copy helper start ' + cfg.fromVersion + ' -> ' + cfg.toVersion + ' dst=' + dst);
+      const pidDeadline = Date.now() + 120000;
+      while (Date.now() < pidDeadline) {
+        try { process.kill(Number(cfg.pid), 0); } catch (_) { break; }
+        await sleep(500);
+      }
+      if ((await shaOf(src)) !== String(cfg.expectedSha256).toLowerCase()) throw new Error('hash-mismatch');
+      try { fs.unlinkSync(staging); } catch (_) {}
+      fs.copyFileSync(src, staging);
+      if ((await shaOf(staging)) !== String(cfg.expectedSha256).toLowerCase()) throw new Error('hash-mismatch');
+      const unlockDeadline = Date.now() + 180000;
+      let unlocked = false;
+      while (Date.now() < unlockDeadline) {
+        try { const fd = fs.openSync(dst, 'r+'); fs.closeSync(fd); unlocked = true; break; }
+        catch (_) { await sleep(500); }
+      }
+      if (!unlocked) throw new Error('target-locked');
+      try { fs.unlinkSync(backup); } catch (_) {}
+      fs.renameSync(dst, backup);
+      try { fs.renameSync(staging, dst); } catch (e) { try { fs.renameSync(backup, dst); } catch (_) {} throw new Error('swap-failed'); }
+      swapped = true;
+      if ((await shaOf(dst)) !== String(cfg.expectedSha256).toLowerCase()) {
+        try { fs.unlinkSync(dst); fs.renameSync(backup, dst); } catch (_) {}
+        swapped = false; throw new Error('verify-after-swap');
+      }
+      writeState('swapped', '');
+      const child = launch(dst); child.unref();
+      log('new exe launched');
+      try { fs.unlinkSync(src); } catch (_) {}
+    } catch (e) {
+      const code = String(e && e.message || e);
+      log('helper failed: ' + code);
+      if (!fs.existsSync(dst) && fs.existsSync(backup)) { try { fs.renameSync(backup, dst); } catch (_) {} }
+      if (!swapped) writeState('failed', code);
+      try { fs.unlinkSync(staging); } catch (_) {}
+      try { if (fs.existsSync(dst)) { const c = launch(dst); c.unref(); } } catch (_) {}
+    }
+    log('helper done');
+    app.exit(0);
+  })();
+}
+
 let mainWindow = null;
 
 // Single instance: second launch focuses the existing window.
-const gotLock = app.requestSingleInstanceLock();
+const gotLock = helperArg ? true : app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
@@ -538,7 +605,9 @@ ipcMain.handle('apply-update', async (event) => {
 
   applyInFlight = true;
   let quitScheduled = false;
-  const tmpExe = path.join(os.tmpdir(),
+  const updatesDir = path.join(app.getPath('userData'), 'updates');
+  try { fs.mkdirSync(updatesDir, { recursive: true }); } catch (_) {}
+  const tmpExe = path.join(updatesDir,
     'TunaTv-update-' + pendingUpdate.version + '-' + process.pid + '-' + Date.now() + '.exe');
   try {
     send(0, 'download');
@@ -588,32 +657,30 @@ ipcMain.handle('apply-update', async (event) => {
       backup: target + '.tunatv-old',
       startedAtMs: Date.now()
     }), 'utf8');
-    const helper = path.join(os.tmpdir(),
-      'tunatv-update-helper-' + process.pid + '-' + Date.now() + '.ps1');
-    const script = updateCore.buildHelperScript({
-      src: tmpExe,
-      dst: target,
-      logPath: updateLogPath(),
-      statePath: updateStatePath(),
-      pid: process.pid,
-      expectedSize: received,
+    // Copy this app to userData and launch the copy as the update helper
+    // via cmd "start" (independent process). No PowerShell, no .ps1 in
+    // %TEMP% for antivirus/policy/stub cleanup to kill silently.
+    const helperDir = path.join(app.getPath('userData'), 'update-helper-app');
+    try {
+      fs.rmSync(helperDir, { recursive: true, force: true });
+      fs.cpSync(path.dirname(process.execPath), helperDir, { recursive: true });
+    } catch (e) {
+      return { ok: false, error: 'helper-copy-failed', url: pendingUpdate.url };
+    }
+    const helperExe = path.join(helperDir, path.basename(process.execPath));
+    const cfg = Buffer.from(JSON.stringify({
+      src: tmpExe, dst: target, logPath: updateLogPath(),
+      statePath: updateStatePath(), pid: process.pid,
       expectedSha256: pendingUpdate.sha256,
-      fromVersion: VERSION,
-      toVersion: pendingUpdate.version
-    });
-    // UTF-8 BOM as belt-and-braces (script is pure ASCII; paths are
-    // base64 inside it), so PowerShell 5.1 can never mis-decode it.
-    fs.writeFileSync(helper, '\ufeff' + script, 'utf8');
-    // Quit ONLY after the helper is confirmed running. If PowerShell
-    // cannot start, the app stays open and the user gets a clear error
-    // instead of a closed app that never comes back.
+      fromVersion: VERSION, toVersion: pendingUpdate.version
+    }), 'utf8').toString('base64');
     const spawned = await new Promise((resolve) => {
       let settled = false;
       const done = (v) => { if (!settled) { settled = true; resolve(v); } };
       let child;
       try {
-        child = spawn('powershell.exe',
-          ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', helper],
+        child = spawn('cmd.exe',
+          ['/c', 'start', '', '/min', helperExe, '--tunatv-update-helper=' + cfg],
           { detached: true, stdio: 'ignore', windowsHide: true });
       } catch (_) { done(false); return; }
       child.once('spawn', () => { child.unref(); done(true); });
@@ -621,7 +688,6 @@ ipcMain.handle('apply-update', async (event) => {
       setTimeout(() => done(false), 10000);
     });
     if (!spawned) {
-      try { fs.unlinkSync(helper); } catch (_) {}
       try { fs.unlinkSync(tmpExe); } catch (_) {}
       try { fs.unlinkSync(updateStatePath()); } catch (_) {}
       return { ok: false, error: 'helper-spawn-failed', url: pendingUpdate.url };

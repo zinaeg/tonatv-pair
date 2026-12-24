@@ -1,6 +1,6 @@
 {
-  "version": "3.9.4",
-  "url": "https://github.com/zinaeg/tonatv-pair/releases/download/windows-latest/TunaTv-Setup.exe",
-  "sha256": "e1b00813c475484a6ddbd8a51a758832c59ea6ce8deeaffa3826b311e725e8d8",
-  "notes": "3.9.4: إصلاح التحديث الذاتي من جذره — الملف مثبّت رسمي، والتحديث من جوه البرنامج ينزّله ويتحقق بالهاش ويثبّته صامتاً ويفتح النسخة الجديدة. إصلاح رقم النسخة الداخلي اللي كان بيطلب تحديث على طول."
+  "version": "3.9.5",
+  "url": "https://github.com/zinaeg/tonatv-pair/releases/download/windows-latest/TunaTv-portable.exe",
+  "sha256": "18509a952c38a76e41abece8888646c201b56a4a998c39e5fdcf906122f552fa",
+  "notes": "3.9.5 نسخة إنقاذ: بروفايل نظيف منفصل من غير مسح بياناتك القديمة، إلغاء قفل النسخة الواحدة اللي كان بيمنع الفتح، ونافذة تظهر فوراً."
 }

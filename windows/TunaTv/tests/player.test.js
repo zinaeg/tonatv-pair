@@ -17,7 +17,11 @@ test('mpv args: only valid options, no --screen=current regression', () => {
   assert.ok(args.includes('--fs-screen=current'));
   assert.ok(args.includes('--force-window=yes'), 'mpv window appears while loading');
   assert.ok(args.includes('--no-config'), 'a stray user mpv.conf cannot break playback');
-  assert.ok(args.includes('--fullscreen'));
+  assert.ok(args.includes('--fullscreen=yes'));
+  assert.ok(args.includes('--osc=no'), 'mpv OSC off: no cache seekbar, one A bar only');
+  assert.ok(args.includes('--geometry=100%x100%+0+0'), 'mpv fills the screen');
+  assert.ok(args.includes('--autofit=100%x100%'));
+  assert.ok(!args.some((a) => a.includes('slimbox')));
   assert.ok(args.includes('--start=120'));
   assert.equal(args[args.length - 2], '--');
   assert.equal(args[args.length - 1], 'http://example.com/movie/u/p/1.mkv');
@@ -169,14 +173,25 @@ test('mpv pop-up: P-key lua + popout start args, fullscreen default intact', () 
   assert.ok(pop.includes('--ontop=yes'), 'pop-up stays above other apps');
   assert.ok(pop.some((a) => a.startsWith('--geometry=520x293')),
     'small movable/resizable window');
-  assert.ok(!pop.includes('--fullscreen'));
+  assert.ok(!pop.some((a) => a.startsWith('--fullscreen')));
   assert.ok(pop.includes('--script=C:\\Users\\x\\tunatv-popout.lua'));
   assert.equal(pop[pop.length - 1], 'http://example.com/movie/u/p/1.mkv');
   const full = PC.buildMpvArgs({ url: 'http://example.com/a.mkv', title: 'F' });
-  assert.ok(full.includes('--fullscreen'), 'default start is still fullscreen');
+  assert.ok(full.includes('--fullscreen=yes'), 'default start fills the screen');
   assert.ok(!full.includes('--ontop=yes'));
   assert.match(PC.MPV_POPOUT_LUA, /add_key_binding\("p", "tunatv-popout"/);
   assert.match(PC.MPV_POPOUT_LUA, /set_property_bool\("ontop", true\)/);
   assert.match(PC.MPV_POPOUT_LUA, /set_property_bool\("fullscreen", true\)/,
     'P again returns to fullscreen without restarting playback');
+});
+
+test('mpv single A bar lua: controls, no cache readout, pop-up intact', () => {
+  const lua = PC.MPV_PLAYER_LUA;
+  assert.ok(!/cache/i.test(lua), 'no cache readout anywhere in the player bar');
+  assert.match(lua, /create_osd_overlay/);
+  assert.match(lua, /MBTN_LEFT/);
+  assert.match(lua, /cycle sid/);
+  assert.match(lua, /cycle aid/);
+  assert.match(lua, /quit-watch-later/);
+  assert.match(lua, /add_key_binding\("p", "tunatv-popout"/);
 });

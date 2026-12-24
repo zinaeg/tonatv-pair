@@ -1003,10 +1003,16 @@ async function playInMpv(ctx, url) {
   const key = ctx.posKey || (ctx.item && ctx.item.key);
   const saved = key ? S.positions[key] : null;
   const startAt = (!ctx.live && saved && saved.pos > 30) ? saved.pos : 0;
-  show('playerView');
-  showPlayerLoading('▶ بيفتح المشغل… اقفله عشان ترجع هنا / Opening the player…');
-  toast('▶ بيفتح المشغل… دوس P جوه المشغل للنافذة العائمة Pop-up');
-  pokeControls(true);
+  // 3.9.2 ONE player: mpv fills the screen with its single A glass bar;
+  // the app stays in the background on its normal view — never the app
+  // playerView with a second bar/time behind the mpv window.
+  stopHls();
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+  hidePlayerLoading();
+  show('appView');
+  toast('▶ بيفتح المشغل… / Opening the player…');
   if (!window.tunaBridge || !window.tunaBridge.playExternal) {
     failPlayback(ctx, 'mpv', 'mpv-missing');
     return;

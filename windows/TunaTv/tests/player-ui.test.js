@@ -253,8 +253,17 @@ test('UI: MKV goes to mpv; mpv early death falls back internally, never blank', 
 });
 
 test('UI: MKV mpv success returns to UI; total failure shows bilingual reason', async () => {
-  const okEnv = boot(baseBridge(async () => ({ ok: true, pos: 0 })));
+  let duringMpv = null;
+  const okEnv = boot(baseBridge(async () => {
+    duringMpv = {
+      playerHidden: okEnv.document.getElementById('playerView').classList.contains('hidden'),
+      appHidden: okEnv.document.getElementById('appView').classList.contains('hidden')
+    };
+    return { ok: true, pos: 0 };
+  }));
   await playViaStream(okEnv, 'https://cdn.example.com/movie.mkv');
+  assert.deepEqual(duringMpv, { playerHidden: true, appHidden: false },
+    'during mpv: app in background, NO second app player/bar behind mpv');
   assert.equal(okEnv.document.getElementById('playerView').classList.contains('hidden'), true,
     'after mpv closes normally the app UI is back');
 
@@ -303,7 +312,7 @@ test('CSS: player A floating glass bar, red seek, auto-hide rules', () => {
   assert.match(css, /#playerLoading\{/);
   assert.match(html, /id="playerLoading"/);
   assert.match(html, /player-core\.js/);
-  assert.match(html, /TunaTv 3\.8/);
+  assert.match(html, /TunaTv 3\.9\.2/);
   for (const id of ['btnPlayPause', 'btnSubs', 'btnAudio', 'btnEpisodes', 'btnSleep', 'btnFullscreen', 'seekBar', 'timeLabel', 'remainLabel']) {
     assert.ok(html.includes('id="' + id + '"'), id + ' present');
   }

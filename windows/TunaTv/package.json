@@ -73,7 +73,7 @@
     "start": "electron .",
     "test": "node --test tests/stream-update.test.js tests/update-install.test.js tests/player.test.js tests/player-ui.test.js tests/poster.test.js tests/rows-ui.test.js"
   },
-  "version": "3.9.1",
+  "version": "3.9.2",
   "productName": "TunaTv",
   "dependencies": {
     "electron-updater": "^6.3.9"

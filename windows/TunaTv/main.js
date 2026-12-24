@@ -17,7 +17,7 @@ let autoUpdater = null;
 try { autoUpdater = require('electron-updater').autoUpdater; } catch (_) {}
 const dns = require('dns').promises;
 
-const VERSION = '3.9.1';
+const VERSION = '3.9.2';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
@@ -431,11 +431,11 @@ ipcMain.handle('play-external', async (_event, opts) => {
     const m = text.match(/^start=([0-9.]+)/m);
     return m ? parseFloat(m[1]) || 0 : 0;
   };
-  // Pop-up helper (P inside mpv toggles a small always-on-top window).
+  // Single-player helper: A glass bar inside mpv + P pop-up toggle.
   let scriptPath = '';
   try {
-    scriptPath = path.join(app.getPath('userData'), 'tunatv-popout.lua');
-    fs.writeFileSync(scriptPath, playerCore.MPV_POPOUT_LUA);
+    scriptPath = path.join(app.getPath('userData'), 'tunatv-player.lua');
+    fs.writeFileSync(scriptPath, playerCore.MPV_PLAYER_LUA);
   } catch (_) { scriptPath = ''; }
   const popout = !!(opts && opts.popout);
   const args = playerCore.buildMpvArgs({

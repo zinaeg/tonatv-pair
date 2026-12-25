@@ -448,6 +448,7 @@ function currentList() {
 function renderGrid() {
   stopPreview();
   $('streamWrap').classList.add('hidden');
+  $('radioWrap').classList.add('hidden');
   $('homeRows').classList.add('hidden');
   $('gridWrap').classList.remove('hidden');
   S.gridList = currentList();
@@ -472,6 +473,7 @@ function appendGridPage() {
 }
 function renderHome() {
   $('streamWrap').classList.add('hidden');
+  $('radioWrap').classList.add('hidden');
   $('gridWrap').classList.add('hidden');
   $('emptyState').classList.add('hidden');
   const wrap = $('homeRows');
@@ -640,9 +642,22 @@ async function switchTab(tab) {
       stopPreview();
       $('homeRows').classList.add('hidden');
       $('gridWrap').classList.add('hidden');
+      $('radioWrap').classList.add('hidden');
       $('emptyState').classList.add('hidden');
       $('streamWrap').classList.remove('hidden');
       setTimeout(() => $('streamInput').focus(), 60);
+    } else if (tab === 'radio') {
+      // Lazy: the station directory is fetched only when Radio is first
+      // opened (then cached in memory); opening the app never pays for it.
+      stopPreview();
+      $('homeRows').classList.add('hidden');
+      $('gridWrap').classList.add('hidden');
+      $('streamWrap').classList.add('hidden');
+      $('emptyState').classList.add('hidden');
+      $('radioWrap').classList.remove('hidden');
+      R.query = '';
+      renderRadioCats();
+      await loadRadio(false);
     } else if (tab === 'home') {
       renderHome();
       // warm movies+series in background, then refresh rows once
@@ -911,6 +926,7 @@ function failPlayback(ctx, route, reason, detail) {
 function play(ctx) {
   try {
     stopPreview();
+    pauseRadioForVideo();
     ctx._tried = {};
     ctx._started = false;
     S.playCtx = ctx;
@@ -1365,6 +1381,7 @@ document.querySelectorAll('.mainTab').forEach(b =>
   }));
 $('btnMore').addEventListener('click', appendGridPage);
 $('btnRefresh').addEventListener('click', async () => {
+  if (S.tab === 'radio') { loadRadio(true); return; }
   if (S.mode === 'm3u') {
     try { await m3uLogin(S.m3uUrl); toast('Playlist refreshed'); switchTab(S.tab); }
     catch (err) { setStatus('Refresh failed: ' + err.message); }
@@ -1375,6 +1392,7 @@ $('btnRefresh').addEventListener('click', async () => {
   switchTab(S.tab);
 });
 $('btnLogout').addEventListener('click', () => {
+  stopRadio();
   store.del('login');
   S.items = { live: [], movies: [], series: [] };
   S.cats = { live: [], movies: [], series: [] };
@@ -1387,6 +1405,12 @@ let searchTimer = null;
 $('searchInput').addEventListener('input', (e) => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(async () => {
+    if (S.tab === 'radio') {
+      // Search stays inside the picked radio category (Egypt by default).
+      R.query = e.target.value.trim();
+      loadRadio(false);
+      return;
+    }
     S.query = e.target.value.trim();
     if (S.query) {
       // make sure all catalogs are available for search
@@ -1674,6 +1698,365 @@ $('btnStreamPaste').addEventListener('click', async () => {
     if (text && text.trim()) { $('streamInput').value = text.trim(); $('streamInput').focus(); }
     else toast('Clipboard is empty.');
   } catch (_) { toast('Clipboard is empty.'); }
+});
+
+// ---------- Radio (3.9.6): radio-browser.info, Egypt/Arabic first ----------
+// Separate <audio> element + Player-A glass bar, fully independent of the
+// video player: switching tabs, opening detail/settings, or minimizing
+// the window never stops it (main.js disables background throttling).
+// Directory loads lazily on first opening the tab, pages server-side
+// (60 at a time), and caches per category+search for 10 minutes.
+const RC = window.TunaRadioCore || null;
+const radioAudio = $('radioAudio');
+const R = {
+  category: 'egypt', query: '', stations: [], offset: 0, hasMore: false,
+  loading: false, reqSeq: 0, cache: new Map(),
+  favorites: store.get('radioFavorites', []),
+  mirror: store.get('radioMirror', 'de1'),
+  current: null, list: [], hls: null, watchdog: null, failed: false,
+  volume: Math.min(100, Math.max(0, Number(store.get('radioVolume', 100)) || 0))
+};
+const RADIO_CACHE_MS = 10 * 60 * 1000;
+
+function radioStatus(msg, isError) {
+  const el = $('radioStatus');
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+  el.classList.toggle('streamError', !!isError);
+}
+function radioCacheKey() { return R.category + '|' + norm(R.query); }
+
+function renderRadioCats() {
+  const wrap = $('radioCats');
+  wrap.innerHTML = '';
+  if (!RC) return;
+  RC.CATEGORIES.forEach((c) => {
+    const b = document.createElement('button');
+    b.className = 'radioCat' + (R.category === c.id ? ' active' : '');
+    b.textContent = c.label;
+    b.addEventListener('click', () => {
+      if (R.category === c.id) return;
+      R.category = c.id;
+      renderRadioCats();
+      loadRadio(false);
+      $('content').scrollTop = 0;
+    });
+    wrap.appendChild(b);
+  });
+}
+
+async function loadRadio(force) {
+  if (!RC) {
+    radioStatus('الراديو مش متاح في النسخة دي / Radio is unavailable in this build.', true);
+    return;
+  }
+  if (R.category === 'favorites') {
+    // Local only: no directory request, works offline, instant.
+    const q = norm(R.query);
+    R.stations = R.favorites.filter((st) =>
+      !q || norm(st.name + ' ' + (st.tags || []).join(' ')).includes(q));
+    R.offset = R.stations.length; R.hasMore = false;
+    radioStatus(R.stations.length ? '' :
+      (R.query ? 'مفيش محطة مفضلة بالاسم ده / No favorite matches that name.'
+               : 'لسه معندكش محطات مفضلة — دوس ☆ على أي محطة وهتتحفظ هنا / No radio favorites yet — tap ☆ on any station.'));
+    renderRadio();
+    return;
+  }
+  const key = radioCacheKey();
+  const hit = R.cache.get(key);
+  if (!force && hit && Date.now() - hit.ts < RADIO_CACHE_MS) {
+    R.stations = hit.stations; R.offset = hit.offset; R.hasMore = hit.hasMore;
+    radioStatus('');
+    renderRadio();
+    return;
+  }
+  const seq = ++R.reqSeq;
+  R.loading = true;
+  radioStatus('بيجيب المحطات… / Loading stations…');
+  try {
+    const page = await RC.fetchStations(radioFetchJson, {
+      category: R.category, query: R.query, offset: 0,
+      limit: RC.PAGE_SIZE, mirror: R.mirror
+    });
+    if (seq !== R.reqSeq) return; // a newer category/search superseded us
+    R.mirror = page.mirror; store.set('radioMirror', R.mirror);
+    R.stations = page.stations;
+    R.offset = RC.PAGE_SIZE; R.hasMore = page.hasMore;
+    R.cache.set(key, { stations: R.stations, offset: R.offset,
+                       hasMore: R.hasMore, ts: Date.now() });
+    radioStatus(R.stations.length ? '' :
+      'مفيش محطات لقيناها هنا — جرّب تصنيف أو اسم تاني / No stations found here — try another category or name.');
+    renderRadio();
+  } catch (_) {
+    if (seq !== R.reqSeq) return;
+    radioStatus('معرفناش نوصل لدليل المحطات — اتأكد من النت ودوس ↻ / Could not reach the station directory — check your connection and press ↻.', true);
+    if (!R.stations.length) renderRadio();
+  } finally {
+    if (seq === R.reqSeq) R.loading = false;
+  }
+}
+
+async function loadMoreRadio() {
+  if (!RC || R.loading || !R.hasMore || R.category === 'favorites') return;
+  const seq = ++R.reqSeq;
+  R.loading = true;
+  $('btnRadioMore').disabled = true;
+  try {
+    const page = await RC.fetchStations(radioFetchJson, {
+      category: R.category, query: R.query, offset: R.offset,
+      limit: RC.PAGE_SIZE, mirror: R.mirror
+    });
+    if (seq !== R.reqSeq) return;
+    R.mirror = page.mirror; store.set('radioMirror', R.mirror);
+    const seen = new Set(R.stations.map((st) => st.uuid));
+    page.stations.forEach((st) => { if (!seen.has(st.uuid)) R.stations.push(st); });
+    R.offset += RC.PAGE_SIZE; R.hasMore = page.hasMore;
+    R.cache.set(radioCacheKey(), { stations: R.stations, offset: R.offset,
+                                   hasMore: R.hasMore, ts: Date.now() });
+    renderRadio();
+  } catch (_) {
+    if (seq === R.reqSeq)
+      radioStatus('معرفناش نجيب المزيد دلوقتي — جرّب تاني / Could not load more right now — try again.', true);
+  } finally {
+    if (seq === R.reqSeq) { R.loading = false; $('btnRadioMore').disabled = false; }
+  }
+}
+
+// Directory fetch through the main process (descriptive User-Agent, no
+// CORS), with a renderer-side 12s cap so a hung mirror fails over fast
+// instead of waiting out the main process's 60s catalog timeout.
+function radioFetchJson(url) {
+  return Promise.race([
+    fetchJson(url),
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('radio-timeout')), 12000))
+  ]);
+}
+
+function renderRadio() {
+  const grid = $('radioGrid');
+  grid.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  R.stations.forEach((st) => frag.appendChild(radioCardEl(st)));
+  grid.appendChild(frag);
+  $('btnRadioMore').classList.toggle('hidden', !R.hasMore);
+}
+function radioCardEl(st) {
+  const card = document.createElement('div');
+  const isCurrent = R.current && R.current.uuid === st.uuid;
+  card.className = 'radioCard' + (isCurrent ? ' current' : '') +
+    (isCurrent && !radioAudio.paused ? ' playing' : '');
+  card.dataset.uuid = st.uuid;
+  const main = document.createElement('button');
+  main.className = 'radioCardMain';
+  main.title = st.name;
+  main.innerHTML =
+    '<span class="radioThumb"><span class="radioThumbFallback">📻</span>' +
+      posterImgHtml(st.favicon) +
+      '<span class="chip live">LIVE</span>' +
+      '<span class="quickPlay">' + (isCurrent && !radioAudio.paused ? '⏸' : '▶') + '</span></span>' +
+    '<span class="cardTitle" dir="auto">' + esc(st.name) + '</span>' +
+    '<span class="cardMeta" dir="auto">' + esc(RC.stationMeta(st)) + '</span>' +
+    (st.tags && st.tags.length
+      ? '<span class="radioTags" dir="auto">' +
+        st.tags.map((t) => '<span class="radioTag">' + esc(t) + '</span>').join('') +
+        '</span>' : '');
+  main.addEventListener('click', () => {
+    if (R.current && R.current.uuid === st.uuid) toggleRadio();
+    else playRadio(st, R.stations);
+  });
+  const fav = document.createElement('button');
+  fav.className = 'radioFavBtn' + (RC.isFavorite(R.favorites, st.uuid) ? ' on' : '');
+  fav.dataset.radioFav = st.uuid;
+  fav.textContent = RC.isFavorite(R.favorites, st.uuid) ? '★' : '☆';
+  fav.title = 'Favorite / مفضلة';
+  fav.addEventListener('click', (e) => { e.stopPropagation(); toggleRadioFav(st); });
+  card.appendChild(main);
+  card.appendChild(fav);
+  return card;
+}
+function paintRadioCards() {
+  document.querySelectorAll('.radioCard').forEach((card) => {
+    const isCurrent = R.current && card.dataset.uuid === R.current.uuid;
+    card.classList.toggle('current', !!isCurrent);
+    card.classList.toggle('playing', !!isCurrent && !radioAudio.paused);
+    const qp = card.querySelector('.quickPlay');
+    if (qp) qp.textContent = isCurrent && !radioAudio.paused ? '⏸' : '▶';
+  });
+}
+function toggleRadioFav(st) {
+  const r = RC.toggleFavorite(R.favorites, st);
+  R.favorites = r.list;
+  store.set('radioFavorites', R.favorites);
+  toast(r.added ? '⭐ اتحفظت في مفضلة الراديو / Saved to radio favorites'
+                : 'اتشالت من مفضلة الراديو / Removed from radio favorites');
+  document.querySelectorAll('[data-radio-fav]').forEach((b) => {
+    if (b.dataset.radioFav === st.uuid) {
+      b.textContent = r.added ? '★' : '☆';
+      b.classList.toggle('on', r.added);
+    }
+  });
+  paintRadioBar();
+  if (R.category === 'favorites' && S.tab === 'radio') loadRadio(false);
+}
+
+// --- radio playback: background-proof, independent of the video player ---
+function stopRadioHls() {
+  if (R.hls) { try { R.hls.destroy(); } catch (_) {} R.hls = null; }
+}
+function playRadio(st, list) {
+  if (!st || !st.url) return;
+  stopPreview();
+  if (!video.paused) video.pause(); // never two audios at once
+  R.current = st;
+  R.list = (list && list.length) ? list.slice() : [st];
+  R.failed = false;
+  stopRadioHls();
+  radioAudio.pause();
+  radioAudio.removeAttribute('src');
+  radioAudio.load();
+  radioAudio.volume = R.volume / 100;
+  if (st.hls && window.Hls && Hls.isSupported()) {
+    R.hls = new Hls({ enableWorker: true, maxBufferLength: 30 });
+    R.hls.loadSource(st.url);
+    R.hls.attachMedia(radioAudio);
+    R.hls.on(Hls.Events.ERROR, (_e, data) => {
+      if (data && data.fatal && R.current === st) radioFailed();
+    });
+  } else {
+    radioAudio.src = st.url;
+  }
+  $('radioBar').classList.remove('hidden');
+  document.body.classList.add('radioOn');
+  paintRadioBar('loading');
+  if (S.tab === 'radio') paintRadioCards();
+  const p = radioAudio.play();
+  if (p && p.catch) p.catch(() => { if (R.current === st) paintRadioBar(); });
+  clearTimeout(R.watchdog);
+  R.watchdog = setTimeout(() => {
+    if (R.current === st && radioAudio.paused) radioFailed();
+  }, 20000);
+  // Count the play for the community ranking; fire-and-forget.
+  try { fetchText(RC.clickUrl(R.mirror, st.uuid)).catch(() => {}); } catch (_) {}
+  setRadioMediaSession(st);
+}
+function toggleRadio() {
+  if (!R.current) return;
+  if (radioAudio.paused) {
+    if (R.failed || (!radioAudio.src && !R.hls)) { playRadio(R.current, R.list); return; }
+    if (!video.paused) video.pause();
+    paintRadioBar('loading');
+    const p = radioAudio.play();
+    if (p && p.catch) p.catch(() => paintRadioBar());
+  } else {
+    radioAudio.pause();
+  }
+}
+function pauseRadioForVideo() {
+  if (R.current && !radioAudio.paused) radioAudio.pause();
+}
+function stopRadio() {
+  clearTimeout(R.watchdog);
+  stopRadioHls();
+  try { radioAudio.pause(); radioAudio.removeAttribute('src'); radioAudio.load(); } catch (_) {}
+  R.current = null; R.list = []; R.failed = false;
+  $('radioBar').classList.add('hidden');
+  document.body.classList.remove('radioOn');
+  if (S.tab === 'radio') paintRadioCards();
+}
+function stepRadio(delta) {
+  if (!R.current || !R.list.length) return;
+  const i = R.list.findIndex((st) => st.uuid === R.current.uuid);
+  const next = R.list[((i < 0 ? 0 : i + delta) % R.list.length + R.list.length) % R.list.length];
+  if (next && next.uuid !== R.current.uuid) playRadio(next, R.list);
+}
+function radioFailed() {
+  if (!R.current) return;
+  clearTimeout(R.watchdog);
+  R.failed = true;
+  try { radioAudio.pause(); } catch (_) {}
+  paintRadioBar('error');
+  toast('المحطة دي مش بترد دلوقتي — دوس ▶ تاني أو اختار محطة غيرها / This station is not responding — press ▶ to retry or pick another.');
+  if (S.tab === 'radio') paintRadioCards();
+}
+function paintRadioBar(state) {
+  const st = R.current;
+  if (!st) return;
+  $('radioBarName').textContent = st.name;
+  $('radioBarMeta').textContent = state === 'loading'
+    ? 'بيفتح… / Loading…'
+    : state === 'error'
+      ? 'مش بترد — ▶ للمحاولة تاني / Not responding — ▶ to retry'
+      : ('🔴 LIVE' + (RC.stationMeta(st) ? ' · ' + RC.stationMeta(st) : ''));
+  const img = $('radioBarImg');
+  const src = st.favicon ? posterSrc(st.favicon) : '';
+  if (img.dataset.src !== src) {
+    img.dataset.src = src;
+    img.style.visibility = src ? '' : 'hidden';
+    img.onerror = () => { img.style.visibility = 'hidden'; };
+    img.onload = () => { img.style.visibility = ''; };
+    img.src = src;
+  }
+  $('radioPlayPause').textContent = radioAudio.paused ? '▶' : '⏸';
+  $('radioBar').classList.toggle('playing', !radioAudio.paused);
+  const fav = RC.isFavorite(R.favorites, st.uuid);
+  $('radioFav').textContent = fav ? '★' : '☆';
+  $('radioFav').classList.toggle('on', fav);
+  $('radioMute').textContent = radioAudio.muted || R.volume === 0 ? '🔇' : '🔊';
+  const vol = $('radioVolume');
+  vol.value = R.volume; paintRange(vol);
+}
+function setRadioMediaSession(st) {
+  try {
+    if (!navigator.mediaSession || typeof MediaMetadata === 'undefined') return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: st.name, artist: 'TunaTv Radio',
+      album: st.country || 'Radio',
+      artwork: st.favicon ? [{ src: st.favicon }] : []
+    });
+    navigator.mediaSession.setActionHandler('play', toggleRadio);
+    navigator.mediaSession.setActionHandler('pause', toggleRadio);
+    navigator.mediaSession.setActionHandler('previoustrack', () => stepRadio(-1));
+    navigator.mediaSession.setActionHandler('nexttrack', () => stepRadio(1));
+    navigator.mediaSession.setActionHandler('stop', stopRadio);
+  } catch (_) {}
+}
+radioAudio.addEventListener('playing', () => {
+  clearTimeout(R.watchdog); R.failed = false;
+  paintRadioBar();
+  if (S.tab === 'radio') paintRadioCards();
+});
+radioAudio.addEventListener('pause', () => {
+  paintRadioBar();
+  if (S.tab === 'radio') paintRadioCards();
+});
+radioAudio.addEventListener('error', () => {
+  if (R.current && (radioAudio.src || R.hls)) radioFailed();
+});
+$('radioPlayPause').addEventListener('click', toggleRadio);
+$('radioPrev').addEventListener('click', () => stepRadio(-1));
+$('radioNext').addEventListener('click', () => stepRadio(1));
+$('radioStop').addEventListener('click', stopRadio);
+$('radioFav').addEventListener('click', () => { if (R.current) toggleRadioFav(R.current); });
+$('radioMute').addEventListener('click', () => {
+  radioAudio.muted = !radioAudio.muted;
+  paintRadioBar();
+});
+$('radioVolume').addEventListener('input', (e) => {
+  R.volume = Number(e.target.value);
+  radioAudio.volume = R.volume / 100;
+  radioAudio.muted = R.volume === 0;
+  store.set('radioVolume', R.volume);
+  paintRange(e.target);
+  $('radioMute').textContent = radioAudio.muted ? '🔇' : '🔊';
+});
+$('btnRadioMore').addEventListener('click', loadMoreRadio);
+$('setClearRadioFav').addEventListener('click', () => {
+  if (!confirm('Clear radio favorites? / نمسح مفضلة الراديو؟')) return;
+  R.favorites = []; store.set('radioFavorites', []);
+  paintRadioBar();
+  if (S.tab === 'radio') loadRadio(false);
+  toast('Cleared / اتمسح');
 });
 
 // ---------- Live channel preview (conservative: one muted player) ----------

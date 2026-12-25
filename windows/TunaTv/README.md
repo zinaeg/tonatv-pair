@@ -97,4 +97,4 @@ with `nodeIntegration` off and `contextIsolation` on, while `webSecurity` is
 disabled so http streams play and cross-origin media is not blocked. External
 links open in the system browser; navigation away from the local UI is blocked.
 
-النسخة: **3.6** — قائمة عائمة فوق المحتوى ولوحة تصنيفات عائمة، وبلاير شيك بثيم التطبيق الفحمي والأحمر (ترجمة/صوتيات/حلقات)، ومشغل MKV بيملأ الشاشة لوحده من غير بلاير تاني وراه.
+النسخة: **3.9.6** — قسم راديو (radio-browser.info، مصر والعربي وحكايات ودراما أولاً، بحث وتصنيفات ومفضلة، والصوت مكمل في الخلفية وانت مصغّر البرنامج) فوق قائمة عائمة ولوحة تصنيفات عائمة وبلاير شيك بثيم التطبيق الفحمي والأحمر.

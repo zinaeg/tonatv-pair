@@ -15,7 +15,7 @@ const playerCore = require('./player-core');
 const posterCore = require('./poster-core');
 const dns = require('dns').promises;
 
-const VERSION = '3.9.5';
+const VERSION = '3.9.6';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
@@ -203,7 +203,11 @@ function createWindow() {
       // remote content is limited to the user's own server (API + media).
       // Disabling webSecurity lets http streams play and avoids CORS blocks.
       webSecurity: false,
-      allowRunningInsecureContent: true
+      allowRunningInsecureContent: true,
+      // Radio (3.9.6) must keep playing while the window is minimized or
+      // behind other apps; Chromium's default background throttling can
+      // stall timers/media in a hidden renderer.
+      backgroundThrottling: false
     }
   });
 

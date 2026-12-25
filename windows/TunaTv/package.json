@@ -10,6 +10,7 @@
       "player-core.js",
       "poster-core.js",
       "stream-core.js",
+      "radio-core.js",
       "src/**/*",
       "vendor/**/*",
       "assets/**/*",
@@ -53,8 +54,8 @@
     "dist": "electron-builder --win portable",
     "dist:dir": "electron-builder --win dir",
     "start": "electron .",
-    "test": "node --test tests/stream-update.test.js tests/update-install.test.js tests/player.test.js tests/player-ui.test.js tests/poster.test.js tests/rows-ui.test.js"
+    "test": "node --test tests/stream-update.test.js tests/update-install.test.js tests/player.test.js tests/player-ui.test.js tests/poster.test.js tests/rows-ui.test.js tests/radio.test.js"
   },
-  "version": "3.9.5",
+  "version": "3.9.6",
   "productName": "TunaTv"
 }

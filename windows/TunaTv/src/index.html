@@ -53,7 +53,7 @@
     </form>
     <p id="loginError" class="errorText hidden"></p>
     <p class="loginNote">🔒 Your login is stored only on this PC. TunaTv has no channels of its own — it plays your subscription only.</p>
-    <p class="versionLabel">TunaTv 3.9.5 · Windows</p>
+    <p class="versionLabel">TunaTv 3.9.6 · Windows</p>
   </div>
 </section>
 
@@ -73,12 +73,13 @@
       <button data-tab="series" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m10 9.5 5 2.5-5 2.5z" fill="currentColor" stroke="none"/></svg></span><span>Series</span></button>
       <button data-tab="favorites" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z"/></svg></span><span>My List</span></button>
       <button data-tab="stream" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg></span><span>Stream</span></button>
+      <button data-tab="radio" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7"/><path d="M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></span><span>Radio / راديو</span></button>
       <button id="btnSettings" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><span>Settings</span></button>
     </nav>
     <div class="sideDivider"></div>
     <div id="accountInfo" class="accountInfo"></div>
     <button id="btnLogout" class="mainTab logoutTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></span><span>Logout</span></button>
-    <p class="versionLabel side">TunaTv 3.9.5</p>
+    <p class="versionLabel side">TunaTv 3.9.6</p>
   </aside>
   <div id="mainCol">
     <header id="topbar">
@@ -113,6 +114,14 @@
         <p id="streamStatus" class="meta hidden"></p>
         <div id="streamResults"></div>
         <p class="meta streamNote">Note: some sites protect their videos (DRM, login, or heavy JavaScript players) — no videos may be found there. A direct video link works best.</p>
+      </div>
+      <div id="radioWrap" class="hidden">
+        <h2 id="radioTitle">📻 Radio / راديو</h2>
+        <p class="meta streamSub">محطات راديو حية من radio-browser.info — مصر والعربي الأول. دوس على محطة وتشتغل، وتفضل شغالة وانت بتتصفح أو مصغّر البرنامج. / Live stations from radio-browser.info, Egypt &amp; Arabic first. Playback keeps going while you browse or minimize.</p>
+        <div id="radioCats" class="radioCats"></div>
+        <p id="radioStatus" class="meta hidden"></p>
+        <div id="radioGrid"></div>
+        <button id="btnRadioMore" class="primaryBtn hidden">Show more / المزيد</button>
       </div>
       <div id="catPanel" class="glass hidden">
         <div class="catPanelHead"><span id="catPanelTitle">Categories</span>
@@ -160,9 +169,11 @@
       <button id="setClearPos" class="ghostBtn danger">Clear / مسح</button></div>
     <div class="setRow"><span>Favorites / المفضلة</span>
       <button id="setClearFav" class="ghostBtn danger">Clear / مسح</button></div>
+    <div class="setRow"><span>Radio favorites / مفضلة الراديو</span>
+      <button id="setClearRadioFav" class="ghostBtn danger">Clear / مسح</button></div>
 
     <h3>ℹ About / عن التطبيق</h3>
-    <p class="meta">TunaTv 3.9.5 for Windows — player for your own subscription only.
+    <p class="meta">TunaTv 3.9.6 for Windows — player for your own subscription only.
     MKV/AVI play in the bundled mpv player. Subtitles, TV sync, match alerts
     and the full outfit wardrobe are on the TV app for now.
     بياناتك على جهازك بس، ومفيش قنوات جوه التطبيق.</p>
@@ -271,12 +282,33 @@
   </div>
 </div>
 
+<!-- RADIO BAR (Player A glass bar; audio keeps playing in background) -->
+<audio id="radioAudio" preload="none"></audio>
+<div id="radioBar" class="hidden" role="region" aria-label="Radio player / مشغل الراديو">
+  <div class="radioBarThumb"><span class="radioBarFallback">📻</span><img id="radioBarImg" alt="" referrerpolicy="no-referrer"></div>
+  <div class="radioBarBody">
+    <div id="radioBarName" dir="auto"></div>
+    <div id="radioBarMeta" class="cardMeta"></div>
+  </div>
+  <div class="radioEq" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+  <div class="radioBarBtns">
+    <button id="radioPrev" title="Previous station / المحطة اللي قبلها">⏮</button>
+    <button id="radioPlayPause" title="Play/Pause / تشغيل وإيقاف">⏸</button>
+    <button id="radioNext" title="Next station / المحطة اللي بعدها">⏭</button>
+    <button id="radioFav" title="Favorite / مفضلة">☆</button>
+    <button id="radioMute" title="Mute / كتم">🔊</button>
+    <input id="radioVolume" type="range" min="0" max="100" value="100" title="Volume / الصوت">
+    <button id="radioStop" title="Stop / إيقاف">✕</button>
+  </div>
+</div>
+
 <div id="toast" class="hidden"></div>
 
 <script src="../vendor/hls.min.js"></script>
 <script src="../stream-core.js"></script>
 <script src="../player-core.js"></script>
 <script src="../poster-core.js"></script>
+<script src="../radio-core.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

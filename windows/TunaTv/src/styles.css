@@ -763,3 +763,104 @@ body[data-view="settingsView"]::before{
 /* Pop-up button active state (video is floating outside the app). */
 #btnPip.pipOn{background:var(--accent);box-shadow:0 8px 22px rgba(229,9,20,.55)}
 #btnPip svg{display:block}
+
+/* ---------- 3.9.6: Radio (same charcoal/red theme, Player A bar) ---------- */
+#radioTitle{font-size:26px;margin-bottom:6px}
+.radioCats{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 6px}
+.radioCat{border:1px solid var(--border);background:rgba(255,255,255,.06);
+  border-radius:999px;padding:8px 16px;font-weight:700;font-size:13.5px;
+  color:var(--muted);transition:background .18s ease,color .18s ease,transform .18s ease}
+.radioCat:hover{color:var(--text);background:rgba(255,255,255,.12);transform:translateY(-1px)}
+.radioCat.active{background:linear-gradient(90deg,var(--accent),var(--accent-dark));
+  border-color:var(--accent);color:#fff;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+#radioStatus{margin:10px 0;font-weight:600}
+#radioStatus.streamError{color:#ff8fa3}
+#radioGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(158px,100%),1fr));
+  gap:16px 14px;margin-top:12px}
+.radioCard{position:relative;min-width:0;transition:transform .22s cubic-bezier(.2,.8,.25,1)}
+.radioCard:hover{transform:translateY(-5px) scale(1.03);z-index:2}
+.radioCardMain{display:block;width:100%;background:transparent;border:none;
+  text-align:left;padding:0;cursor:pointer}
+.radioThumb{position:relative;display:block;border-radius:14px;overflow:hidden;
+  aspect-ratio:1/1;background:var(--surface2);box-shadow:0 8px 22px rgba(0,0,0,.5);
+  transition:box-shadow .22s ease}
+.radioCard:hover .radioThumb{box-shadow:0 20px 42px rgba(0,0,0,.65),0 0 0 2px var(--accent)}
+.radioCard.current .radioThumb{box-shadow:0 0 0 2px var(--accent),0 14px 34px rgba(229,9,20,.35)}
+.radioThumbFallback{position:absolute;inset:0;display:flex;align-items:center;
+  justify-content:center;font-size:52px;
+  background:linear-gradient(160deg,#2c2230,#191319)}
+.radioThumb img{position:relative;z-index:1;width:100%;height:100%;
+  object-fit:cover;display:block;opacity:0;transition:opacity .35s ease}
+.radioThumb img.posterLoaded{opacity:1}
+.radioThumb .chip{display:none;z-index:2}
+.radioCard.current .radioThumb .chip{display:block}
+.radioThumb .quickPlay{position:absolute;z-index:2;inset:auto 10px 10px auto;
+  width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:16px;
+  opacity:0;transform:translateY(8px);
+  transition:opacity .2s ease,transform .2s ease;box-shadow:0 10px 22px rgba(0,0,0,.5)}
+.radioCard:hover .quickPlay,.radioCard.current .quickPlay{opacity:1;transform:none}
+.radioCard .cardTitle{display:-webkit-box}
+.radioTags{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.radioTag{font-size:10.5px;font-weight:700;color:var(--muted);
+  border:1px solid rgba(255,255,255,.12);border-radius:99px;padding:1px 8px;
+  background:rgba(255,255,255,.05);white-space:nowrap}
+.radioFavBtn{position:absolute;top:8px;right:8px;z-index:3;width:32px;height:32px;
+  border-radius:50%;border:1px solid rgba(255,255,255,.16);
+  background:rgba(19,16,19,.62);backdrop-filter:blur(10px);
+  color:#fff;font-size:16px;line-height:1;display:flex;align-items:center;
+  justify-content:center;transition:background .18s ease,transform .18s ease}
+.radioFavBtn:hover{background:var(--accent);transform:scale(1.1)}
+.radioFavBtn.on{color:#FFC24B;border-color:rgba(255,194,75,.55)}
+#btnRadioMore{width:auto;margin:22px auto 0;display:block;padding:11px 34px}
+
+/* Radio bar = Player A floating glass bar, pinned over the app so the
+   station stays controllable from every tab while it plays. */
+#radioBar{position:fixed;left:22px;right:22px;bottom:20px;z-index:70;
+  display:flex;align-items:center;gap:16px;border-radius:22px;
+  background:rgba(19,16,19,.72);
+  backdrop-filter:blur(18px) saturate(1.35);
+  -webkit-backdrop-filter:blur(18px) saturate(1.35);
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 18px 50px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);
+  padding:12px 20px;animation:catIn .25s cubic-bezier(.2,.8,.25,1)}
+#radioBar.hidden{display:none}
+body.radioOn #content{padding-bottom:128px}
+.radioBarThumb{position:relative;width:56px;height:56px;flex:none;border-radius:14px;
+  overflow:hidden;background:var(--surface2);box-shadow:0 8px 22px rgba(0,0,0,.5)}
+.radioBarFallback{position:absolute;inset:0;display:flex;align-items:center;
+  justify-content:center;font-size:28px;background:linear-gradient(160deg,#2c2230,#191319)}
+#radioBarImg{position:relative;width:100%;height:100%;object-fit:cover;display:block}
+.radioBarBody{flex:1;min-width:0}
+#radioBarName{font-size:17px;font-weight:800;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+#radioBarMeta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.radioEq{display:flex;align-items:flex-end;gap:3px;height:22px;flex:none}
+.radioEq span{width:4px;border-radius:2px;background:var(--accent-light);
+  height:22%;opacity:.35}
+#radioBar.playing .radioEq span{opacity:1;animation:radioEq 1s ease-in-out infinite}
+#radioBar.playing .radioEq span:nth-child(2){animation-delay:.18s}
+#radioBar.playing .radioEq span:nth-child(3){animation-delay:.36s}
+#radioBar.playing .radioEq span:nth-child(4){animation-delay:.54s}
+@keyframes radioEq{0%,100%{height:22%}50%{height:100%}}
+@media (prefers-reduced-motion:reduce){
+  #radioBar.playing .radioEq span{animation:none;height:60%}
+}
+.radioBarBtns{display:flex;align-items:center;gap:8px;flex:none}
+.radioBarBtns button{width:46px;height:46px;border-radius:50%;padding:0;
+  background:rgba(30,25,31,.55);backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.13);font-size:17px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .18s ease,transform .18s ease}
+.radioBarBtns button:hover{background:var(--accent);transform:scale(1.08)}
+#radioPlayPause{width:56px;height:56px;font-size:22px;
+  background:linear-gradient(135deg,var(--accent-light),var(--accent));
+  box-shadow:0 10px 26px rgba(229,9,20,.55);border-color:rgba(255,255,255,.25)}
+#radioFav.on{color:#FFC24B;border-color:rgba(255,194,75,.55)}
+#radioVolume{width:92px;height:22px}
+@media (max-width:760px){
+  #radioBar{left:12px;right:12px;bottom:12px;padding:10px 14px;gap:10px}
+  #radioVolume,.radioEq{display:none}
+  .radioBarBtns button{width:40px;height:40px}
+  #radioPlayPause{width:50px;height:50px}
+}

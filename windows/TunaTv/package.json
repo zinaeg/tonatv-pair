@@ -13,6 +13,9 @@
       "radio-core.js",
       "podcast-core.js",
       "alerts-core.js",
+      "theme-core.js",
+      "embed-host.js",
+      "embed-core.js",
       "src/**/*",
       "vendor/**/*",
       "assets/**/*",
@@ -43,7 +46,7 @@
       }
     ]
   },
-  "description": "TunaTv — IPTV player for your own subscription (Xtream Codes / M3U)",
+  "description": "TunaTv \u2014 IPTV player for your own subscription (Xtream Codes / M3U)",
   "devDependencies": {
     "electron": "^31.7.0",
     "electron-builder": "^24.13.3"
@@ -56,8 +59,8 @@
     "dist": "electron-builder --win portable",
     "dist:dir": "electron-builder --win dir",
     "start": "electron .",
-    "test": "node --test tests/stream-update.test.js tests/update-install.test.js tests/player.test.js tests/player-ui.test.js tests/poster.test.js tests/rows-ui.test.js tests/radio.test.js tests/podcast.test.js"
+    "test": "node --test tests/stream-update.test.js tests/update-install.test.js tests/player.test.js tests/player-ui.test.js tests/poster.test.js tests/rows-ui.test.js tests/radio.test.js tests/podcast.test.js tests/theme.test.js tests/embed.test.js"
   },
-  "version": "3.9.7",
+  "version": "3.9.8",
   "productName": "TunaTv"
 }

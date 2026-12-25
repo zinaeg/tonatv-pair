@@ -14,8 +14,9 @@ const streamCore = require('./stream-core');
 const playerCore = require('./player-core');
 const posterCore = require('./poster-core');
 const dns = require('dns').promises;
+const { createEmbedHost } = require('./embed-host');
 
-const VERSION = '3.9.7';
+const VERSION = '3.9.8';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
@@ -662,6 +663,17 @@ ipcMain.handle('notify', async (_event, opts) => {
   }
 });
 
+// Twitch / YouTube official embeds (3.9.8): the loopback embed host
+// starts LAZILY on the first play click (zero cost at app open), binds
+// 127.0.0.1/::1 only on a random port, and serves one fixed page that
+// frames the official player (file:// is refused by both services).
+// See embed-host.js / embed-core.js. Closed when the window closes.
+const embedHost = createEmbedHost();
+ipcMain.handle('embed-host', async () => {
+  try { return { ok: true, base: await embedHost.ensure() }; }
+  catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+});
+
 ipcMain.handle('open-external', async (_event, url) => {
   if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
     await shell.openExternal(url);
@@ -695,5 +707,7 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => {
+  embedHost.close();
   if (process.platform !== 'darwin') app.quit();
 });
+app.on('before-quit', () => embedHost.close());

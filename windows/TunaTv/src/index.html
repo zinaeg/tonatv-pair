@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TunaTv</title>
 <link rel="stylesheet" href="styles.css">
+<!-- Saved theme applied before first paint (intro wears it too).
+     theme-core.js is tiny + local; a theme is only CSS variables. -->
+<script src="../theme-core.js"></script>
+<script>
+try {
+  var savedSettings = JSON.parse(localStorage.getItem('tunatv.settings') || '{}');
+  TunaThemeCore.applyTo(document.documentElement, savedSettings.theme);
+} catch (_) { TunaThemeCore.applyTo(document.documentElement, 'default'); }
+</script>
 </head>
 <body data-view="loginView">
 <div id="backdrop"></div>
@@ -13,10 +22,12 @@
      hidden in app/player views where the header/player top is the drag area. -->
 <div id="windowDrag" aria-hidden="true"></div>
 
-<!-- INTRO (3.5s, black, red light line, katana TUNATV, rotating slogan;
-     app loads behind it; no cat, no sound) -->
+<!-- INTRO (3.5s, black, light line in the theme accent, katana TUNATV;
+     classic themes rotate slogans, a character theme shows its name in
+     Cinzel + its own slogan; app loads behind it; no cat, no sound) -->
 <div id="introOverlay" aria-hidden="true">
   <div class="introInner">
+    <div id="introTheme"></div>
     <div class="introWord"><span>T</span><span>U</span><span class="introN">N</span><span>A</span><span>T</span><span>V</span></div>
     <div class="introLine"></div>
     <div id="introSlogan"></div>
@@ -26,7 +37,7 @@
 <!-- LOGIN -->
 <section id="loginView" class="view hidden">
   <div class="loginCard glass">
-    <img id="loginCat" src="../assets/tuna.png" alt="Tuna">
+    <span class="mascotWrap"><img id="loginCat" src="../assets/tuna.png" alt="Tuna"></span>
     <h1 class="wordmark">Tuna<span>Tv</span></h1>
     <p class="tagline">Your subscription, your screen 🐾</p>
     <div class="loginTabs">
@@ -53,7 +64,7 @@
     </form>
     <p id="loginError" class="errorText hidden"></p>
     <p class="loginNote">🔒 Your login is stored only on this PC. TunaTv has no channels of its own — it plays your subscription only.</p>
-    <p class="versionLabel">TunaTv 3.9.7 · Windows</p>
+    <p class="versionLabel">TunaTv 3.9.8 · Windows</p>
   </div>
 </section>
 
@@ -63,7 +74,7 @@
   <div id="sideScrim" class="hidden"></div>
   <aside id="sidebar" class="glass">
     <div class="brand">
-      <img id="railCat" src="../assets/tuna.png" alt="Tuna">
+      <span class="mascotWrap"><img id="railCat" src="../assets/tuna.png" alt="Tuna"></span>
       <span class="wordmark small">Tuna<span>Tv</span></span>
     </div>
     <nav id="mainTabs">
@@ -75,18 +86,20 @@
       <button data-tab="stream" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 0 0 7.1 0l2.4-2.4a5 5 0 0 0-7.1-7.1L11 5.9"/><path d="M14 10a5 5 0 0 0-7.1 0L4.5 12.4a5 5 0 0 0 7.1 7.1L13 18.1"/></svg></span><span>Stream</span></button>
       <button data-tab="radio" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><path d="M8.5 15.5a5 5 0 0 1 0-7M15.5 8.5a5 5 0 0 1 0 7"/><path d="M5.6 18.4a9 9 0 0 1 0-12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></svg></span><span>Radio / راديو</span></button>
       <button data-tab="podcasts" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></span><span>Podcasts / بودكاست وحكايات</span></button>
+      <button data-tab="twitch" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h16v11l-4 4h-5l-3 3H5v-3H4z"/><path d="M10 8v5M15 8v5"/></svg></span><span>Twitch / تويتش</span></button>
+      <button data-tab="youtube" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12.5" rx="3.5"/><path d="m10.5 9.8 4.5 2.45-4.5 2.45z" fill="currentColor" stroke="none"/></svg></span><span>YouTube / يوتيوب</span></button>
       <button id="btnSettings" class="mainTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><span>Settings</span></button>
     </nav>
     <div class="sideDivider"></div>
     <div id="accountInfo" class="accountInfo"></div>
     <button id="btnLogout" class="mainTab logoutTab"><span class="navIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8"/><path d="M6.3 6.5a8 8 0 1 0 11.4 0"/></svg></span><span>Logout</span></button>
-    <p class="versionLabel side">TunaTv 3.9.7</p>
+    <p class="versionLabel side">TunaTv 3.9.8</p>
   </aside>
   <div id="mainCol">
     <header id="topbar">
       <div class="topLeft">
         <button id="btnMenu" title="Menu / القائمة" aria-label="Menu">☰</button>
-        <span class="brandMini"><img src="../assets/tuna.png" alt="">Tuna<span>Tv</span></span>
+        <span class="brandMini"><span class="mascotWrap"><img id="brandCat" src="../assets/tuna.png" alt=""></span>Tuna<span>Tv</span></span>
         <button id="btnCats" class="hidden" title="Categories / التصنيفات">☰ Categories</button>
       </div>
       <div class="topActions">
@@ -158,6 +171,52 @@
           <button id="btnEpisodesMore" class="primaryBtn hidden">حلقات أكتر / More episodes</button>
         </div>
       </div>
+      <div id="twitchWrap" class="hidden">
+        <h2 id="twitchTitle">🟣 Twitch / تويتش</h2>
+        <p class="meta streamSub">مشغّل Twitch الرسمي المدمج زي ما هو — بالإعلانات وقيود القناة، من غير تنزيل ولا تجاوز. من غير مفتاح API مفيش بحث/حالة لايف رسمية، فدي قنوات معروفة كبداية + افتح أي قناة باسمها أو لينكها، والمشغّل الرسمي هو اللي يقول لايف ولا أوفلاين. / Official Twitch embed player, as-is. No API key, so no live directory: known channels plus open-by-name; the official player shows live/offline.</p>
+        <form id="twitchForm" class="embedForm">
+          <input id="twitchInput" type="text" placeholder="اسم القناة أو لينكها… shroud / twitch.tv/shroud" autocomplete="off" spellcheck="false">
+          <button type="submit" class="primaryBtn">▶ افتح القناة / Open</button>
+        </form>
+        <div id="twitchCats" class="radioCats"></div>
+        <p id="twitchStatus" class="meta hidden"></p>
+        <div id="twitchPlayer" class="embedPlayer hidden">
+          <div class="embedPlayerHead">
+            <span id="twitchPlayerTitle" dir="auto"></span>
+            <span class="embedPlayerBtns">
+              <button id="twitchPlayerFav" class="ghostBtn" title="Favorite / مفضلة">☆</button>
+              <button id="twitchPlayerExternal" class="ghostBtn">↗ Twitch</button>
+              <button id="twitchPlayerClose" class="ghostBtn">✕ اقفل / Close</button>
+            </span>
+          </div>
+          <div id="twitchFrameWrap" class="embedFrameWrap"></div>
+        </div>
+        <div id="twitchGrid" class="embedGrid"></div>
+      </div>
+      <div id="youtubeWrap" class="hidden">
+        <h2 id="youtubeTitle">🔴 YouTube / يوتيوب</h2>
+        <p class="meta streamSub">مشغّل YouTube الرسمي المدمج زي ما هو — بالإعلانات وقيود الفيديو، من غير تنزيل ولا تجاوز. الصق لينك فيديو/بلاي ليست فيشتغل هنا، أو لينك قناة فيه UC… فتظهر أحدث فيديوهاتها من RSS الرسمي. البحث بالكلام: يوتيوب بيمنع تضمين صفحة النتائج، فبيفتح النتائج الرسمية في متصفحك وترجع تلصق اللينك هنا. / Official YouTube IFrame player, as-is. Paste a video/playlist link to play here, or a UC… channel link for its latest videos (official RSS). Text search opens official results in your browser — YouTube blocks framing them.</p>
+        <form id="youtubeForm" class="embedForm">
+          <input id="youtubeInput" type="text" placeholder="ابحث أو الصق لينك فيديو/بلاي ليست/قناة…" autocomplete="off" spellcheck="false">
+          <button type="submit" class="primaryBtn">🔎 دوّر / افتح</button>
+        </form>
+        <div id="youtubeCats" class="radioCats"></div>
+        <p id="youtubeStatus" class="meta hidden"></p>
+        <button id="youtubeExternal" class="ghostBtn hidden">↗ افتح النتائج الرسمية في المتصفح / Open official results</button>
+        <div id="youtubePlayer" class="embedPlayer hidden">
+          <div class="embedPlayerHead">
+            <span id="youtubePlayerTitle" dir="auto"></span>
+            <span class="embedPlayerBtns">
+              <button id="youtubePlayerFav" class="ghostBtn" title="Favorite / مفضلة">☆</button>
+              <button id="youtubePlayerExternal" class="ghostBtn">↗ YouTube</button>
+              <button id="youtubePlayerClose" class="ghostBtn">✕ اقفل / Close</button>
+            </span>
+          </div>
+          <div id="youtubeFrameWrap" class="embedFrameWrap"></div>
+        </div>
+        <h3 id="youtubeGridTitle" class="embedGridTitle hidden"></h3>
+        <div id="youtubeGrid" class="embedGrid"></div>
+      </div>
       <div id="catPanel" class="glass hidden">
         <div class="catPanelHead"><span id="catPanelTitle">Categories</span>
           <button id="catPanelClose" title="Close">✕</button></div>
@@ -197,6 +256,12 @@
 
     <h3>🎨 Appearance / الشكل</h3>
     <div class="setRow"><span>Theme / الثيم</span><div id="setThemes" class="chipRow"></div></div>
+    <div class="aotHead"><span class="themeName">Attack on Titan</span>
+      <span class="meta">ثيمات الشخصيات — ألوان بروح كل شخصية، وتونة بتلبس أوتفيتها</span></div>
+    <div id="setAotThemes" class="aotGrid"></div>
+    <p class="meta" id="themeNote"></p>
+    <div class="setRow"><span>Intro preview / معاينة الانترو</span>
+      <button id="setPreviewIntro" class="ghostBtn">▶ شوف الانترو</button></div>
     <div class="setRow"><span>Tuna outfit / لبس تونة</span><div id="setOutfits" class="chipRow"></div></div>
 
     <h3>🔔 التنبيهات / Notifications</h3>
@@ -223,13 +288,23 @@
       <button id="setClearRadioFav" class="ghostBtn danger">Clear / مسح</button></div>
     <div class="setRow"><span>اشتراكات البودكاست ومواضع الحلقات / Podcast subs &amp; positions</span>
       <button id="setClearPodcast" class="ghostBtn danger">Clear / مسح</button></div>
+    <div class="setRow"><span>مفضلة وآخر Twitch وYouTube / Twitch &amp; YouTube favorites &amp; recent</span>
+      <button id="setClearEmbed" class="ghostBtn danger">Clear / مسح</button></div>
 
     <h3>ℹ About / عن التطبيق</h3>
-    <p class="meta">TunaTv 3.9.7 for Windows — player for your own subscription only.
+    <p class="meta">TunaTv 3.9.8 for Windows — player for your own subscription only.
     MKV/AVI play in the bundled mpv player. Radio, podcasts &amp; audio
-    stories, smart sleep, and new-episode / match notifications are here;
+    stories, smart sleep, new-episode / match notifications, and the
+    official Twitch / YouTube embedded players (as-is, with their ads
+    and limits; no downloads) are here;
     subtitles, TV sync and the full outfit wardrobe are on the TV app for now.
-    بياناتك على جهازك بس، ومفيش قنوات جوه التطبيق.</p>
+    بياناتك على جهازك بس، ومفيش قنوات جوه التطبيق.
+    Character themes use original colour palettes inspired by each
+    character — no series artwork or assets. Theme names and the intro
+    use the Cinzel typeface (SIL Open Font License 1.1; licence bundled
+    with the app in src/fonts/Cinzel-OFL.txt).
+    ثيمات الشخصيات ألوان أصلية بروح كل شخصية من غير أي أصول من المسلسل،
+    وخط أسماء الثيمات والانترو Cinzel برخصة OFL الحرة.</p>
     <div class="setRow"><span id="updateStatus">Updates / التحديثات: —</span>
       <button id="setCheckUpdate" class="ghostBtn">⬇ Check for updates / دوّر على تحديث</button></div>
   </div>
@@ -373,6 +448,7 @@
 <script src="../radio-core.js"></script>
 <script src="../podcast-core.js"></script>
 <script src="../alerts-core.js"></script>
+<script src="../embed-core.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

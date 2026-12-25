@@ -38,22 +38,67 @@ function norm(s) {
 }
 
 // ---------- intro (3.5s overlay; app loads behind it) ----------
+// Classic themes rotate the TunaTv slogans as before; a character theme
+// (3.9.8) shows its name in Cinzel + its own slogan, in its colours.
+// The saved theme was already applied in <head> (theme-core.js), so the
+// very first frame wears it — no flash, no extra work at runtime.
+const TC = window.TunaThemeCore || null;
 const INTRO_SLOGANS = [
   'Your cinema. Your rules.', 'Every story starts here.',
   'Press play. Feel everything.', 'Bigger than TV.',
   'Where nights come alive.', 'One click. Endless worlds.'];
+function savedThemeId() {
+  const st = store.get('settings', {}) || {};
+  return TC ? TC.resolve(st.theme) : 'default';
+}
+function fillIntro(overlay, themeId) {
+  const idx = Number(store.get('introSloganIdx', 0)) || 0;
+  const copy = TC ? TC.introFor(themeId, INTRO_SLOGANS, idx)
+    : { name: '', slogan: INTRO_SLOGANS[((idx % 6) + 6) % 6].toUpperCase() };
+  const nameEl = overlay.querySelector('#introTheme, .introTheme');
+  const sloganEl = overlay.querySelector('#introSlogan, .introSlogan');
+  if (nameEl) nameEl.textContent = copy.name;
+  if (sloganEl) sloganEl.textContent = copy.slogan;
+  return copy;
+}
+function dismissIntro(overlay) {
+  if (!overlay || overlay.dataset.done) return;
+  overlay.dataset.done = '1';
+  overlay.classList.add('introDone');
+  setTimeout(() => overlay.remove(), 450);
+}
 (function startIntro() {
   const idx = Number(store.get('introSloganIdx', 0)) || 0;
   store.set('introSloganIdx', idx + 1);
-  $('introSlogan').textContent =
-    INTRO_SLOGANS[((idx % 6) + 6) % 6].toUpperCase();
-  setTimeout(() => {
-    const o = $('introOverlay');
-    if (!o) return;
-    o.classList.add('introDone');
-    setTimeout(() => o.remove(), 450);
-  }, 3500);
+  const overlay = $('introOverlay');
+  if (!overlay) return;
+  fillIntro(overlay, savedThemeId());
+  setTimeout(() => dismissIntro(overlay), 3500);
 })();
+// Settings preview: replay the current theme's intro on demand
+// (click anywhere to close the preview; the launch intro is untouched).
+function replayIntro() {
+  const old = $('introOverlay');
+  if (old) old.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'introOverlay';
+  overlay.setAttribute('aria-hidden', 'true');
+  overlay.innerHTML = '<div class="introInner">' +
+    '<div id="introTheme"></div>' +
+    '<div class="introWord"><span>T</span><span>U</span>' +
+    '<span class="introN">N</span><span>A</span><span>T</span>' +
+    '<span>V</span></div><div class="introLine"></div>' +
+    '<div id="introSlogan"></div></div>';
+  document.body.appendChild(overlay);
+  fillIntro(overlay, savedThemeId());
+  overlay.addEventListener('click', () => dismissIntro(overlay));
+  setTimeout(() => dismissIntro(overlay), 3500);
+}
+
+// Tuna's character outfit (3.9.8): each character theme has its own
+// mascot image (Tuna in that character's outfit colours, original
+// artwork, no series assets). applyOutfit() below swaps it in; classic
+// themes keep the user's chosen outfit exactly as before.
 
 // ---------- state ----------
 const S = {
@@ -117,6 +162,7 @@ function toggleFav(item) {
 
 // ---------- login ----------
 function show(viewId) {
+  if (viewId !== 'appView' && typeof stopEmbeds === 'function') stopEmbeds();
   ['loginView', 'appView', 'detailView', 'playerView', 'settingsView'].forEach(v =>
     $(v).classList.toggle('hidden', v !== viewId));
   // Lets CSS place the window drag strip / title-bar spacing per view.
@@ -450,6 +496,8 @@ function renderGrid() {
   $('streamWrap').classList.add('hidden');
   $('radioWrap').classList.add('hidden');
   $('podcastWrap').classList.add('hidden');
+  $('twitchWrap').classList.add('hidden');
+  $('youtubeWrap').classList.add('hidden');
   $('homeRows').classList.add('hidden');
   $('gridWrap').classList.remove('hidden');
   S.gridList = currentList();
@@ -476,6 +524,8 @@ function renderHome() {
   $('streamWrap').classList.add('hidden');
   $('radioWrap').classList.add('hidden');
   $('podcastWrap').classList.add('hidden');
+  $('twitchWrap').classList.add('hidden');
+  $('youtubeWrap').classList.add('hidden');
   $('gridWrap').classList.add('hidden');
   $('emptyState').classList.add('hidden');
   const wrap = $('homeRows');
@@ -646,6 +696,9 @@ async function switchTab(tab) {
       $('gridWrap').classList.add('hidden');
       $('radioWrap').classList.add('hidden');
       $('podcastWrap').classList.add('hidden');
+      $('twitchWrap').classList.add('hidden');
+      $('youtubeWrap').classList.add('hidden');
+      stopEmbeds();
       $('emptyState').classList.add('hidden');
       $('streamWrap').classList.remove('hidden');
       setTimeout(() => $('streamInput').focus(), 60);
@@ -657,6 +710,9 @@ async function switchTab(tab) {
       $('gridWrap').classList.add('hidden');
       $('streamWrap').classList.add('hidden');
       $('podcastWrap').classList.add('hidden');
+      $('twitchWrap').classList.add('hidden');
+      $('youtubeWrap').classList.add('hidden');
+      stopEmbeds();
       $('emptyState').classList.add('hidden');
       $('radioWrap').classList.remove('hidden');
       R.query = '';
@@ -669,20 +725,55 @@ async function switchTab(tab) {
       $('gridWrap').classList.add('hidden');
       $('streamWrap').classList.add('hidden');
       $('radioWrap').classList.add('hidden');
+      $('twitchWrap').classList.add('hidden');
+      $('youtubeWrap').classList.add('hidden');
+      stopEmbeds();
       $('emptyState').classList.add('hidden');
       $('podcastWrap').classList.remove('hidden');
       P.query = '';
       renderPodcastCats();
       await loadPodcasts(false);
+    } else if (tab === 'twitch') {
+      // Lazy: local cards only; no iframe/server/network until a card
+      // is pressed (preview images load lazily inside this tab only).
+      stopPreview();
+      $('homeRows').classList.add('hidden');
+      $('gridWrap').classList.add('hidden');
+      $('streamWrap').classList.add('hidden');
+      $('radioWrap').classList.add('hidden');
+      $('podcastWrap').classList.add('hidden');
+      $('youtubeWrap').classList.add('hidden');
+      stopEmbed('youtube');
+      $('emptyState').classList.add('hidden');
+      $('twitchWrap').classList.remove('hidden');
+      TW.query = '';
+      renderTwitchCats();
+      renderTwitch();
+    } else if (tab === 'youtube') {
+      stopPreview();
+      $('homeRows').classList.add('hidden');
+      $('gridWrap').classList.add('hidden');
+      $('streamWrap').classList.add('hidden');
+      $('radioWrap').classList.add('hidden');
+      $('podcastWrap').classList.add('hidden');
+      $('twitchWrap').classList.add('hidden');
+      stopEmbed('twitch');
+      $('emptyState').classList.add('hidden');
+      $('youtubeWrap').classList.remove('hidden');
+      renderYoutubeCats();
+      renderYoutube();
     } else if (tab === 'home') {
+      stopEmbeds();
       renderHome();
       // warm movies+series in background, then refresh rows once
       Promise.all([loadTab('movies'), loadTab('series'), loadTab('live')])
         .then(() => { updateWhatsNewBadge(); if (S.tab === 'home' && !S.query) renderHome(); })
         .catch(err => setStatus('Could not load catalog: ' + err.message));
     } else if (tab === 'favorites') {
+      stopEmbeds();
       renderGrid();
     } else {
+      stopEmbeds();
       setStatus('Loading…');
       await loadTab(tab);
       setStatus('');
@@ -1397,6 +1488,12 @@ document.querySelectorAll('.mainTab').forEach(b =>
   }));
 $('btnMore').addEventListener('click', appendGridPage);
 $('btnRefresh').addEventListener('click', async () => {
+  if (S.tab === 'twitch') { TW.previewBust = Date.now(); renderTwitch(); return; }
+  if (S.tab === 'youtube') {
+    if (YT.feedChannelId) loadYoutubeFeed(YT.feedChannelId, true);
+    else renderYoutube();
+    return;
+  }
   if (S.tab === 'radio') { loadRadio(true); return; }
   if (S.tab === 'podcasts') {
     if (P.detailShow) openPodcastShow(P.detailShow, true);
@@ -1413,6 +1510,7 @@ $('btnRefresh').addEventListener('click', async () => {
   switchTab(S.tab);
 });
 $('btnLogout').addEventListener('click', () => {
+  stopEmbeds();
   stopRadio();
   setSleep({ mode: 'off' }, true);
   store.del('login');
@@ -1438,6 +1536,19 @@ $('searchInput').addEventListener('input', (e) => {
       P.query = e.target.value.trim();
       renderPodcastCats();
       loadPodcasts(false);
+      return;
+    }
+    if (S.tab === 'twitch') {
+      // Local filter over known/favorite/recent cards (no keyed API).
+      TW.query = e.target.value.trim();
+      renderTwitch();
+      return;
+    }
+    if (S.tab === 'youtube') {
+      // Local filter over favorites/recent/feed cards; free-text web
+      // search lives in the section box (official results, external).
+      YT.query = e.target.value.trim();
+      renderYoutube();
       return;
     }
     S.query = e.target.value.trim();
@@ -3059,6 +3170,477 @@ $('setClearPodcast').addEventListener('click', () => {
 });
 
 
+
+// ---------- Twitch / YouTube official embeds (3.9.8) ------------------
+// Official embedded players ONLY (player.twitch.tv iframe, YouTube
+// IFrame player): ads, login/age/region limits and DRM stay as each
+// service serves them — no stream extraction, ad blocking or download.
+// No API key: Twitch = known-channel cards + open-by-name; YouTube =
+// paste a video/playlist link (official oEmbed title) or a UC channel
+// link (official RSS latest videos); free-text search opens YouTube's
+// official results in the system browser because YouTube blocks
+// framing that page. Lazy: zero network/iframe/server at app open and
+// on tab open (local cards; Twitch previews lazy-load in-tab only) —
+// the loopback embed host (main process) starts on first play, because
+// file:// is refused by both players (parent mismatch / Error 153).
+const EMB = window.TunaEmbedCore || null;
+const TW = {
+  category: 'all', query: '', previewBust: 0, current: null,
+  favorites: store.get('twitchFavorites', []),
+  recent: store.get('twitchRecent', [])
+};
+const YT = {
+  category: 'all', query: '', current: null, externalUrl: '',
+  feed: [], feedTitle: '', feedChannelId: '',
+  favorites: store.get('youtubeFavorites', []),
+  recent: store.get('youtubeRecent', [])
+};
+let embedHostBase = '';
+
+function embedStatus(service, msg, isError) {
+  const el = $(service + 'Status');
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+  el.classList.toggle('streamError', !!isError);
+}
+async function ensureEmbedHost() {
+  if (embedHostBase) return embedHostBase;
+  if (!window.tunaBridge || !window.tunaBridge.embedHost)
+    throw new Error('embed-host-unavailable');
+  const r = await window.tunaBridge.embedHost();
+  if (!r || !r.ok || !r.base) throw new Error('embed-host-unavailable');
+  embedHostBase = r.base;
+  return embedHostBase;
+}
+// Removing the iframe is what actually stops playback + network; called
+// on tab switch, view switch (show), logout and the Close button, so an
+// embed never keeps playing hidden behind another screen.
+function stopEmbed(service) {
+  try {
+    const wrap = $(service + 'FrameWrap');
+    if (wrap) wrap.innerHTML = '';
+    const panel = $(service + 'Player');
+    if (panel) panel.classList.add('hidden');
+    if (service === 'twitch') TW.current = null;
+    if (service === 'youtube') YT.current = null;
+    document.querySelectorAll('#' + service + 'Grid .embedCard.current')
+      .forEach((c) => c.classList.remove('current'));
+  } catch (_) {}
+}
+function stopEmbeds() { stopEmbed('twitch'); stopEmbed('youtube'); }
+function pauseAudioForEmbed() {
+  // One sound at a time: radio/podcast pauses (its pause listener saves
+  // the podcast position), the official player takes over.
+  try { if (radioAudio && !radioAudio.paused) radioAudio.pause(); } catch (_) {}
+}
+async function mountEmbed(service, query) {
+  const base = await ensureEmbedHost();
+  const wrap = $(service + 'FrameWrap');
+  wrap.innerHTML = '';
+  const frame = document.createElement('iframe');
+  frame.src = base + '/embed?' + query;
+  frame.title = service === 'twitch' ? 'Twitch player' : 'YouTube player';
+  frame.setAttribute('allow',
+    'autoplay; fullscreen; picture-in-picture; encrypted-media');
+  frame.setAttribute('allowfullscreen', '');
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  wrap.appendChild(frame);
+  $(service + 'Player').classList.remove('hidden');
+  $(service + 'Player').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function paintEmbedFavButtons() {
+  if (!EMB) return;
+  document.querySelectorAll('[data-twitch-fav]').forEach((b) => {
+    const on = EMB.isFavorite(TW.favorites, b.dataset.twitchFav);
+    b.textContent = on ? '★' : '☆';
+    b.classList.toggle('on', on);
+  });
+  document.querySelectorAll('[data-youtube-fav]').forEach((b) => {
+    const on = EMB.isFavorite(YT.favorites, b.dataset.youtubeFav);
+    b.textContent = on ? '★' : '☆';
+    b.classList.toggle('on', on);
+  });
+  const tf = $('twitchPlayerFav');
+  if (tf) {
+    const on = !!(TW.current && EMB.isFavorite(TW.favorites, TW.current.key));
+    tf.textContent = on ? '★' : '☆';
+    tf.classList.toggle('on', on);
+  }
+  const yf = $('youtubePlayerFav');
+  if (yf) {
+    const on = !!(YT.current && EMB.isFavorite(YT.favorites, YT.current.key));
+    yf.textContent = on ? '★' : '☆';
+    yf.classList.toggle('on', on);
+  }
+}
+function toggleEmbedFavorite(service, item) {
+  if (!EMB || !item) return;
+  const state = service === 'twitch' ? TW : YT;
+  const r = EMB.toggleFavorite(state.favorites, item, 60);
+  state.favorites = r.list;
+  store.set(service + 'Favorites', state.favorites);
+  toast(r.added ? '⭐ اتحفظت في المفضلة / Saved to favorites'
+                : 'اتشالت من المفضلة / Removed from favorites');
+  paintEmbedFavButtons();
+  if (S.tab === service &&
+      (state.category === 'favorites' || state.category === 'all'))
+    (service === 'twitch' ? renderTwitch : renderYoutube)();
+}
+
+// --- Twitch cards / player ---
+function renderTwitchCats() {
+  const wrap = $('twitchCats');
+  wrap.innerHTML = '';
+  if (!EMB) return;
+  EMB.TWITCH_CATEGORIES.forEach((c) => {
+    const b = document.createElement('button');
+    b.className = 'radioCat' + (TW.category === c.id ? ' active' : '');
+    b.textContent = c.label;
+    b.addEventListener('click', () => {
+      if (TW.category === c.id) return;
+      TW.category = c.id;
+      renderTwitchCats();
+      renderTwitch();
+      $('content').scrollTop = 0;
+    });
+    wrap.appendChild(b);
+  });
+}
+function twitchList() {
+  if (!EMB) return [];
+  let list;
+  if (TW.category === 'favorites') list = TW.favorites.slice();
+  else if (TW.category === 'recent') list = TW.recent.slice();
+  else {
+    const seen = {};
+    list = [];
+    TW.favorites.concat(TW.recent,
+      EMB.TWITCH_CHANNELS.map((c) => EMB.twitchItem(c)))
+      .forEach((ch) => {
+        if (seen[ch.login]) return;
+        seen[ch.login] = 1;
+        if (TW.category === 'all' || (ch.cats || []).includes(TW.category))
+          list.push(ch);
+      });
+  }
+  const q = norm(TW.query);
+  return q ? list.filter((ch) =>
+    norm(ch.name + ' ' + ch.login).includes(q)) : list;
+}
+function renderTwitch() {
+  const grid = $('twitchGrid');
+  grid.innerHTML = '';
+  if (!EMB) {
+    embedStatus('twitch',
+      'Twitch مش متاح في النسخة دي / Twitch is unavailable in this build.', true);
+    return;
+  }
+  const list = twitchList();
+  embedStatus('twitch', list.length ? '' :
+    TW.category === 'favorites'
+      ? 'لسه معندكش قنوات Twitch مفضلة — دوس ☆ على أي قناة / No Twitch favorites yet — tap ☆ on any channel.'
+      : TW.category === 'recent'
+        ? 'لسه مفتحتش أي قناة Twitch / No recent Twitch channels yet.'
+        : 'مفيش قناة بالاسم ده في الكروت — اكتب اسمها فوق وافتحها على طول / Not in the cards — type its name above to open it.');
+  const frag = document.createDocumentFragment();
+  list.forEach((ch) => frag.appendChild(twitchCardEl(ch)));
+  grid.appendChild(frag);
+  paintEmbedFavButtons();
+}
+function twitchCardEl(ch) {
+  const item = EMB.twitchItem(ch);
+  const isCurrent = !!(TW.current && TW.current.login === ch.login);
+  const card = document.createElement('div');
+  card.className = 'embedCard' + (isCurrent ? ' current' : '');
+  const main = document.createElement('button');
+  main.className = 'embedCardMain';
+  main.innerHTML =
+    '<span class="embedThumb"><span class="embedThumbFallback">' +
+      esc((ch.name || ch.login).charAt(0).toUpperCase()) + '</span>' +
+      '<span class="chip">TWITCH</span>' +
+      '<span class="quickPlay">▶</span></span>' +
+    '<span class="cardTitle" dir="auto">' + esc(ch.name || ch.login) + '</span>' +
+    '<span class="cardMeta">twitch.tv/' + esc(ch.login) + '</span>';
+  const preview = EMB.twitchPreviewUrl(ch.login);
+  if (preview) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.src = preview + (TW.previewBust ? '?t=' + TW.previewBust : '');
+    img.addEventListener('load', () => img.classList.add('posterLoaded'));
+    img.addEventListener('error', () => img.remove());
+    main.querySelector('.embedThumb').appendChild(img);
+  }
+  main.addEventListener('click', () => playTwitch(item));
+  const fav = document.createElement('button');
+  fav.className = 'radioFavBtn';
+  fav.dataset.twitchFav = item.key;
+  fav.title = 'Favorite / مفضلة';
+  fav.textContent = '☆';
+  fav.addEventListener('click', () => toggleEmbedFavorite('twitch', item));
+  card.appendChild(main);
+  card.appendChild(fav);
+  return card;
+}
+async function playTwitch(item) {
+  if (!EMB || !item) return;
+  TW.current = item;
+  TW.recent = EMB.pushRecent(TW.recent, item, 30);
+  store.set('twitchRecent', TW.recent);
+  pauseAudioForEmbed();
+  $('twitchPlayerTitle').textContent =
+    (item.name || item.login) + ' · twitch.tv/' + item.login;
+  embedStatus('twitch', 'بيفتح مشغّل Twitch الرسمي… / Opening the official Twitch player…');
+  renderTwitch();
+  try {
+    await mountEmbed('twitch',
+      'service=twitch&channel=' + encodeURIComponent(item.login));
+    embedStatus('twitch', '');
+  } catch (_) {
+    embedStatus('twitch',
+      'معرفناش نفتح المشغّل المدمج — جرّب زرار ↗ Twitch لفتح القناة رسمياً / Could not start the embedded player — use ↗ Twitch to open the channel officially.', true);
+    $('twitchPlayer').classList.remove('hidden');
+  }
+  paintEmbedFavButtons();
+}
+$('twitchForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!EMB) return;
+  const login = EMB.normalizeTwitchLogin($('twitchInput').value);
+  if (!login) {
+    embedStatus('twitch',
+      'اكتب اسم قناة Twitch صح أو لينكها (حروف وأرقام و_ بس) / Type a valid Twitch channel name or link.', true);
+    return;
+  }
+  const known = EMB.TWITCH_CHANNELS.find((c) => c.login === login);
+  playTwitch(EMB.twitchItem(known || { login, name: login, cats: [] }));
+});
+$('twitchPlayerClose').addEventListener('click', () => stopEmbed('twitch'));
+$('twitchPlayerFav').addEventListener('click', () =>
+  toggleEmbedFavorite('twitch', TW.current));
+$('twitchPlayerExternal').addEventListener('click', () => {
+  if (EMB && TW.current && window.tunaBridge)
+    window.tunaBridge.openExternal(EMB.twitchChannelUrl(TW.current.login));
+});
+
+// --- YouTube cards / player ---
+function renderYoutubeCats() {
+  const wrap = $('youtubeCats');
+  wrap.innerHTML = '';
+  if (!EMB) return;
+  const cats = [
+    { id: 'all', label: 'الكل / All' },
+    { id: 'favorites', label: '⭐ مفضلتي / My YouTube' },
+    { id: 'recent', label: '🕘 آخر فيديوهات / Recent' }
+  ];
+  if (YT.feed.length)
+    cats.push({ id: 'feed', label: '📺 ' + (YT.feedTitle || 'Channel') });
+  cats.forEach((c) => {
+    const b = document.createElement('button');
+    b.className = 'radioCat' + (YT.category === c.id ? ' active' : '');
+    b.textContent = c.label;
+    b.addEventListener('click', () => {
+      if (YT.category === c.id) return;
+      YT.category = c.id;
+      renderYoutubeCats();
+      renderYoutube();
+      $('content').scrollTop = 0;
+    });
+    wrap.appendChild(b);
+  });
+}
+function youtubeList() {
+  let list;
+  if (YT.category === 'favorites') list = YT.favorites.slice();
+  else if (YT.category === 'recent') list = YT.recent.slice();
+  else if (YT.category === 'feed') list = YT.feed.slice();
+  else {
+    const seen = {};
+    list = [];
+    YT.favorites.concat(YT.recent, YT.feed).forEach((it) => {
+      if (!it || seen[it.key]) return;
+      seen[it.key] = 1;
+      list.push(it);
+    });
+  }
+  const q = norm(YT.query);
+  return q ? list.filter((it) =>
+    norm(it.title + ' ' + (it.author || '')).includes(q)) : list;
+}
+function renderYoutube() {
+  const grid = $('youtubeGrid');
+  grid.innerHTML = '';
+  if (!EMB) {
+    embedStatus('youtube',
+      'YouTube مش متاح في النسخة دي / YouTube is unavailable in this build.', true);
+    return;
+  }
+  const list = youtubeList();
+  const title = $('youtubeGridTitle');
+  const heading = YT.category === 'feed' && YT.feedTitle
+    ? '📺 أحدث فيديوهات ' + YT.feedTitle + ' / Latest from ' + YT.feedTitle
+    : '';
+  title.textContent = heading;
+  title.classList.toggle('hidden', !heading);
+  if (!list.length && !YT.externalUrl)
+    embedStatus('youtube', YT.category === 'favorites'
+      ? 'لسه معندكش فيديوهات YouTube مفضلة — الصق لينك فيديو فوق ودوس ☆ / No YouTube favorites yet — paste a video link above and tap ☆.'
+      : 'الصق لينك فيديو أو بلاي ليست فوق وهيشتغل هنا، أو ابحث بالكلام / Paste a video or playlist link above to play it here, or search by words.');
+  else if (list.length) embedStatus('youtube', '');
+  const frag = document.createDocumentFragment();
+  list.forEach((it) => frag.appendChild(youtubeCardEl(it)));
+  grid.appendChild(frag);
+  paintEmbedFavButtons();
+}
+function youtubeCardEl(it) {
+  const isCurrent = !!(YT.current && YT.current.key === it.key);
+  const card = document.createElement('div');
+  card.className = 'embedCard' + (isCurrent ? ' current' : '');
+  const main = document.createElement('button');
+  main.className = 'embedCardMain';
+  main.innerHTML =
+    '<span class="embedThumb"><span class="embedThumbFallback">▶</span>' +
+      '<span class="chip">YOUTUBE</span>' +
+      '<span class="quickPlay">▶</span></span>' +
+    '<span class="cardTitle" dir="auto">' + esc(it.title) + '</span>' +
+    (it.author
+      ? '<span class="cardMeta" dir="auto">' + esc(it.author) + '</span>' : '');
+  if (it.thumb) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    img.src = it.thumb;
+    img.addEventListener('load', () => img.classList.add('posterLoaded'));
+    img.addEventListener('error', () => img.remove());
+    main.querySelector('.embedThumb').appendChild(img);
+  }
+  main.addEventListener('click', () => playYoutube(it));
+  const fav = document.createElement('button');
+  fav.className = 'radioFavBtn';
+  fav.dataset.youtubeFav = it.key;
+  fav.title = 'Favorite / مفضلة';
+  fav.textContent = '☆';
+  fav.addEventListener('click', () => toggleEmbedFavorite('youtube', it));
+  card.appendChild(main);
+  card.appendChild(fav);
+  return card;
+}
+async function playYoutube(item) {
+  if (!EMB || !item) return;
+  YT.current = item;
+  YT.recent = EMB.pushRecent(YT.recent, item, 30);
+  store.set('youtubeRecent', YT.recent);
+  pauseAudioForEmbed();
+  $('youtubePlayerTitle').textContent = item.title || 'YouTube';
+  embedStatus('youtube', 'بيفتح مشغّل YouTube الرسمي… / Opening the official YouTube player…');
+  renderYoutube();
+  try {
+    const q = new URLSearchParams({ service: 'youtube' });
+    if (item.videoId) q.set('v', item.videoId);
+    if (item.listId) q.set('list', item.listId);
+    await mountEmbed('youtube', q.toString());
+    embedStatus('youtube', '');
+  } catch (_) {
+    embedStatus('youtube',
+      'معرفناش نفتح المشغّل المدمج — جرّب زرار ↗ YouTube لفتح الفيديو رسمياً / Could not start the embedded player — use ↗ YouTube to open it officially.', true);
+    $('youtubePlayer').classList.remove('hidden');
+  }
+  paintEmbedFavButtons();
+}
+async function loadYoutubeFeed(channelId) {
+  if (!EMB) return;
+  embedStatus('youtube', 'بيجيب أحدث فيديوهات القناة من RSS الرسمي… / Loading the channel’s latest videos…');
+  try {
+    const xml = await fetchTextT(EMB.youtubeFeedUrl(channelId), 20000);
+    const feed = EMB.parseYoutubeFeed(xml);
+    if (!feed.videos.length) throw new Error('empty-feed');
+    YT.feed = feed.videos;
+    YT.feedTitle = feed.channelTitle || 'YouTube channel';
+    YT.feedChannelId = channelId;
+    YT.category = 'feed';
+    YT.externalUrl = '';
+    $('youtubeExternal').classList.add('hidden');
+    embedStatus('youtube', '');
+    renderYoutubeCats();
+    renderYoutube();
+  } catch (_) {
+    embedStatus('youtube',
+      'معرفناش نجيب فيديوهات القناة دي — اتأكد إن اللينك فيه UC… والنت شغال / Could not load this channel — check the UC… link and your connection.', true);
+  }
+}
+function youtubeExternalOffer(url, msg) {
+  YT.externalUrl = url;
+  $('youtubeExternal').classList.toggle('hidden', !url);
+  embedStatus('youtube', msg);
+}
+$('youtubeExternal').addEventListener('click', () => {
+  if (YT.externalUrl && window.tunaBridge)
+    window.tunaBridge.openExternal(YT.externalUrl);
+});
+$('youtubeForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!EMB) return;
+  const found = EMB.classifyYoutubeInput($('youtubeInput').value);
+  if (found.kind === 'empty') return;
+  if (found.kind === 'video') {
+    YT.externalUrl = '';
+    $('youtubeExternal').classList.add('hidden');
+    embedStatus('youtube', 'بيجيب عنوان الفيديو من YouTube… / Fetching the video title…');
+    let item = null;
+    try {
+      const data = await radioFetchJson(EMB.youtubeOembedUrl(found.videoId));
+      item = EMB.parseOembed(data, found.videoId);
+    } catch (_) { item = null; }
+    if (!item) {
+      // oEmbed refuses private/embedding-disabled videos (and plain
+      // network failures look the same): still try the official
+      // player, which reports the real reason itself.
+      item = { key: 'v:' + found.videoId, videoId: found.videoId,
+        listId: found.listId || '', title: 'YouTube · ' + found.videoId,
+        author: '', thumb: EMB.youtubeThumbUrl(found.videoId) };
+      toast('معرفناش نجيب العنوان (ممكن الفيديو خاص أو التضمين مقفول) — بنجرّب المشغّل الرسمي');
+    } else if (found.listId) {
+      item = Object.assign({}, item, { listId: found.listId });
+    }
+    playYoutube(item);
+    return;
+  }
+  if (found.kind === 'playlist') {
+    YT.externalUrl = '';
+    $('youtubeExternal').classList.add('hidden');
+    playYoutube(EMB.playlistItem(found.listId));
+    return;
+  }
+  if (found.kind === 'channel') { loadYoutubeFeed(found.channelId); return; }
+  if (found.kind === 'handle') {
+    youtubeExternalOffer(EMB.youtubeHandleUrl(found.handle),
+      'تحويل @' + found.handle + ' لقناة محتاج مفتاح YouTube API، فافتح القناة رسمياً من الزرار تحت، أو الصق لينك فيديو/قناة فيه UC… وهيشتغل هنا. / Resolving a handle needs a YouTube API key — open the channel officially below, or paste a video / UC… channel link to play here.');
+    return;
+  }
+  youtubeExternalOffer(EMB.youtubeSearchUrl(found.query),
+    'يوتيوب بيمنع تضمين صفحة نتائج البحث، فالنتائج الرسمية هتفتح في متصفحك من الزرار تحت — انسخ لينك الفيديو اللي يعجبك والصقه هنا وهيشتغل جوه التطبيق. / YouTube blocks framing its results page, so official results open in your browser — copy a video link back here to play it in the app.');
+});
+$('youtubePlayerClose').addEventListener('click', () => stopEmbed('youtube'));
+$('youtubePlayerFav').addEventListener('click', () =>
+  toggleEmbedFavorite('youtube', YT.current));
+$('youtubePlayerExternal').addEventListener('click', () => {
+  if (EMB && YT.current && window.tunaBridge)
+    window.tunaBridge.openExternal(EMB.youtubeWatchUrl(YT.current));
+});
+$('setClearEmbed').addEventListener('click', () => {
+  if (!confirm('Clear Twitch & YouTube favorites and recent? / نمسح مفضلة وآخر Twitch وYouTube؟')) return;
+  TW.favorites = []; TW.recent = []; YT.favorites = []; YT.recent = [];
+  store.set('twitchFavorites', []); store.set('twitchRecent', []);
+  store.set('youtubeFavorites', []); store.set('youtubeRecent', []);
+  paintEmbedFavButtons();
+  if (S.tab === 'twitch') renderTwitch();
+  if (S.tab === 'youtube') renderYoutube();
+  toast('Cleared / اتمسح');
+});
+
+
 // ---------- Live channel preview (conservative: one muted player) ----------
 // Fixed 16:9 box, object-fit:cover (no stretch). Starts only after the
 // pointer/focus rests 900ms on a Live card; stops on leave/blur/tab/play.
@@ -3109,19 +3691,80 @@ const SETTINGS = Object.assign(
   { mpvPref: 'mpv', skipSecs: 85, theme: 'default', outfit: 'auto' },
   store.get('settings', {}));
 function saveSettings() { store.set('settings', SETTINGS); }
-const THEMES = {
-  default: { label: '⭐ Default', a: '#E50914', d: '#C40818', l: '#FF4655' },
-  winter:  { label: '❄ Winter',  a: '#1E9BD7', d: '#126EA0', l: '#7FD4F2' },
-  spring:  { label: '🌸 Spring',  a: '#E7549C', d: '#BE3A7C', l: '#F5A8C6' },
-  summer:  { label: '☀ Summer',  a: '#F2762E', d: '#C45418', l: '#FFB27A' },
-  autumn:  { label: '🍂 Autumn',  a: '#C65A21', d: '#8E3B2F', l: '#E8A33D' },
-  ramadan: { label: '🌙 Ramadan', a: '#0E7C7B', d: '#0A5C5B', l: '#C9A24B' }
+// Themes live in theme-core.js (classic six unchanged + four character
+// themes). Applying one only sets CSS variables + data-theme: instant,
+// saved immediately, and the intro/mascot outfit follow the same vars.
+const THEMES = TC ? TC.THEMES : {
+  default: { label: '⭐ Default', group: 'classic',
+    a: '#E50914', d: '#C40818', l: '#FF4655' }
 };
 function applyTheme() {
+  if (TC) {
+    const before = SETTINGS.theme;
+    SETTINGS.theme = TC.applyTo(document.documentElement, SETTINGS.theme);
+    // Migrate a saved choice whose theme no longer exists (or any
+    // unknown id) to the default theme and persist it once, so the
+    // stored setting itself is clean from the first launch on.
+    if (SETTINGS.theme !== before) saveSettings();
+    return;
+  }
+  if (!THEMES[SETTINGS.theme]) { SETTINGS.theme = 'default'; saveSettings(); }
   const t = THEMES[SETTINGS.theme] || THEMES.default;
   const r = document.documentElement.style;
   r.setProperty('--accent', t.a); r.setProperty('--accent-dark', t.d);
   r.setProperty('--accent-light', t.l);
+}
+function pickTheme(k) {
+  SETTINGS.theme = TC ? TC.resolve(k) : k;
+  saveSettings();       // saved instantly, survives restart
+  applyTheme();         // CSS variables only — no reload, no repaint cost
+  applyOutfit();        // Tuna wears this theme's outfit (or classic outfit)
+  openSettings();       // refresh selected states + note
+  replayIntro();        // show this theme's intro + slogan right away
+}
+function renderThemePickers() {
+  const classicEl = $('setThemes'), aotEl = $('setAotThemes');
+  const note = $('themeNote');
+  if (classicEl) {
+    classicEl.innerHTML = '';
+    (TC ? TC.CLASSIC_IDS : Object.keys(THEMES)).forEach((k) => {
+      const t = THEMES[k];
+      const b = document.createElement('button');
+      b.className = 'chipBtn' + (k === SETTINGS.theme ? ' active' : '');
+      b.innerHTML = '<span class="swatch" style="background:linear-gradient(' +
+        '135deg,' + t.a + ',' + t.l + ')"></span>' +
+        '<span class="themeName">' + esc(t.label) + '</span>';
+      b.addEventListener('click', () => pickTheme(k));
+      classicEl.appendChild(b);
+    });
+  }
+  if (aotEl && TC) {
+    aotEl.innerHTML = '';
+    TC.AOT_IDS.forEach((k) => {
+      const t = THEMES[k];
+      const card = document.createElement('button');
+      card.className = 'aotCard' + (k === SETTINGS.theme ? ' active' : '');
+      card.dataset.theme = k;
+      card.style.setProperty('--card-accent', t.a);
+      card.title = t.label + ' / ' + t.labelAr + ' — ' + t.slogan;
+      card.innerHTML = '<span class="cardGlow"></span>' +
+        '<span class="mascotWrap"><img src="' + t.mascot + '" alt="" ' +
+        'loading="lazy"></span>' +
+        '<span class="themeName">' + esc(t.label) + '</span>' +
+        '<span class="cardAr">' + esc(t.labelAr) + '</span>' +
+        '<span class="cardSlogan">' + esc(t.slogan) + '</span>';
+      card.addEventListener('click', () => pickTheme(k));
+      aotEl.appendChild(card);
+    });
+  }
+  if (note) {
+    const t = THEMES[SETTINGS.theme] || THEMES.default;
+    note.textContent = (t.group === 'aot')
+      ? 'الثيم الحالي: ' + t.labelAr + ' — ' + t.slogan +
+        ' الاختيار محفوظ وبيتطبق فوراً، والانترو الجاي باسمه وسلوجانه.'
+      : 'الثيم الحالي كلاسيك — اختار شخصية من فوق وتونة هتلبس أوتفيتها ' +
+        'والانترو هيبقى باسمها وسلوجانها. الاختيار محفوظ وبيتطبق فوراً.';
+  }
 }
 const OUTFITS = {
   auto:    { label: '🐾 Auto',    img: null },
@@ -3139,9 +3782,11 @@ function autoOutfitImg() {
   return inRamadan ? '../assets/tuna-ramadan.png' : '../assets/tuna.png';
 }
 function applyOutfit() {
+  const theme = THEMES[SETTINGS.theme];
   const o = OUTFITS[SETTINGS.outfit] || OUTFITS.auto;
-  const img = o.img || autoOutfitImg();
+  const img = (theme && theme.mascot) || o.img || autoOutfitImg();
   $('loginCat').src = img; $('railCat').src = img;
+  const brandCat = $('brandCat'); if (brandCat) brandCat.src = img;
 }
 function chipRow(el, options, current, onPick) {
   el.innerHTML = '';
@@ -3164,9 +3809,7 @@ function openSettings() {
   $('setUser').textContent = S.mode === 'm3u' ? '—' : maskUser(S.user);
   $('setMpvPref').value = SETTINGS.mpvPref;
   $('setSkipSecs').value = SETTINGS.skipSecs;
-  chipRow($('setThemes'), THEMES, SETTINGS.theme, (k) => {
-    SETTINGS.theme = k; saveSettings(); applyTheme(); openSettings();
-  });
+  renderThemePickers();
   chipRow($('setOutfits'), OUTFITS, SETTINGS.outfit, (k) => {
     SETTINGS.outfit = k; saveSettings(); applyOutfit(); openSettings();
   });
@@ -3179,6 +3822,8 @@ function openSettings() {
   show('settingsView');
 }
 $('btnSettings').addEventListener('click', openSettings);
+const previewIntroBtn = $('setPreviewIntro');
+if (previewIntroBtn) previewIntroBtn.addEventListener('click', replayIntro);
 $('settingsBack').addEventListener('click', () => show('appView'));
 $('setMpvPref').addEventListener('change', (e) => {
   SETTINGS.mpvPref = e.target.value; saveSettings(); toast('Saved / اتحفظ');

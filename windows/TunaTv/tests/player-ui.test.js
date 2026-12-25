@@ -132,7 +132,7 @@ function boot(bridge) {
   sandbox.window = sandbox;
   sandbox.self = sandbox;
   vm.createContext(sandbox);
-  for (const f of ['stream-core.js', 'player-core.js', 'poster-core.js', 'radio-core.js', 'podcast-core.js', 'alerts-core.js', 'src/app.js']) {
+  for (const f of ['theme-core.js', 'stream-core.js', 'player-core.js', 'poster-core.js', 'radio-core.js', 'podcast-core.js', 'alerts-core.js', 'src/app.js']) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sandbox, { filename: f });
   }
   return { els, document, hlsInstances, sandbox };
@@ -306,7 +306,7 @@ test('CSS: player A floating glass bar, red seek, auto-hide rules', () => {
   const html = fs.readFileSync(path.join(ROOT, 'src/index.html'), 'utf8');
   assert.match(css, /#playerControls\{[^}]*left:22px;right:22px;bottom:20px;border-radius:22px/);
   assert.match(css, /#playerControls\{[^}]*backdrop-filter:blur\(18px\)/);
-  assert.match(css, /#playerControls\{[^}]*background:rgba\(19,16,19,\.52\)/);
+  assert.match(css, /#playerControls\{[^}]*background:rgba\(var\(--bg-rgb\),\.52\)/);
   assert.match(css, /controlsHidden #playerControls\{opacity:0;[^}]*pointer-events:none\}/);
   assert.match(css, /#seekBar::-webkit-slider-runnable-track\{[^}]*var\(--accent\)/);
   assert.match(css, /#playerLoading\{/);

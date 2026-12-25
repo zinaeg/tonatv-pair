@@ -337,16 +337,16 @@ test('podcast UI: tab, lazy load, Player-A bar reuse, resume, sleep, alerts', ()
   assert.ok(css.includes('var(--accent)'), 'podcast UI uses the theme accent');
 });
 
-test('3.9.7: versions + cores ship; update/CW/categories/radio untouched', () => {
+test('3.9.8: versions + cores ship; update/CW/categories/radio untouched', () => {
   const pkg = JSON.parse(read('package.json'));
   const main = read('main.js');
   const preload = read('preload.js');
   const html = read('src/index.html');
   const app = read('src/app.js');
-  assert.equal(pkg.version, '3.9.7');
-  assert.equal(main.match(/const VERSION = '([^']+)'/)[1], '3.9.7');
-  assert.ok(preload.includes("version: '3.9.7'"));
-  assert.equal((html.match(/TunaTv 3\.9\.7/g) || []).length, 3);
+  assert.equal(pkg.version, '3.9.8');
+  assert.equal(main.match(/const VERSION = '([^']+)'/)[1], '3.9.8');
+  assert.ok(preload.includes("version: '3.9.8'"));
+  assert.equal((html.match(/TunaTv 3\.9\.8/g) || []).length, 3);
   assert.ok(pkg.build.files.includes('podcast-core.js'));
   assert.ok(pkg.build.files.includes('alerts-core.js'));
   assert.ok(pkg.build.files.includes('radio-core.js'));
@@ -511,7 +511,7 @@ test('podcast UI sim: discover, subscribe, resume, sleep fade, alerts', async ()
   };
   sandbox.window = sandbox; sandbox.self = sandbox;
   vm.createContext(sandbox);
-  for (const f of ['stream-core.js', 'player-core.js', 'poster-core.js',
+  for (const f of ['theme-core.js', 'stream-core.js', 'player-core.js', 'poster-core.js',
                    'radio-core.js', 'podcast-core.js', 'alerts-core.js',
                    'src/app.js'])
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sandbox,

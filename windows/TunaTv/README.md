@@ -80,6 +80,31 @@ subscription provides.
   notifications for new episodes and for matches of teams you follow
   (fixtures from TheSportsDB's free tier — away fixtures may be missing
   for some teams on the free key).
+- **Character themes (3.9.8)**: four Attack-on-Titan-inspired themes —
+  Mikasa, Levi, Hange, Armin — in Settings →
+  Appearance. Each is an original colour palette in the character's
+  spirit (no series artwork, emblems or assets), with Tuna wearing that
+  character's outfit colours, its own intro name + slogan, and an instant
+  saved choice (CSS variables only, so switching costs no performance).
+  The classic Default theme is unchanged. Theme names and the intro use
+  the **Cinzel** typeface (spaced cinematic serif, closest free match to
+  the Levi brand lettering), bundled locally under the SIL Open Font
+  License 1.1 (`src/fonts/Cinzel-OFL.txt`).
+- **Twitch & YouTube (3.9.8)**: the OFFICIAL embedded players only
+  (Twitch `player.twitch.tv`, YouTube IFrame player), exactly as each
+  service serves them — ads, login/age/region limits and DRM untouched,
+  no downloads or stream extraction. No API key is bundled, so there is
+  no keyed search or live directory: Twitch offers known-channel cards
+  (category chips filter locally; live status is whatever the official
+  player shows) plus open-by-name/link; YouTube plays a pasted
+  video/playlist link (title via official oEmbed) and lists a channel's
+  latest videos from its official RSS feed when you paste a `UC…`
+  channel link, while free-text search opens YouTube's official results
+  in your browser (YouTube blocks framing that page) so you can copy a
+  link back in. Favorites/recent are local. Nothing loads at app open:
+  a tiny loopback-only page (`http://localhost`, random port, started
+  on first play) hosts the official iframe because both players refuse
+  `file://` pages (Twitch parent check / YouTube Error 153).
 - Picture quality is passed through untouched, exactly as your server sends it.
 
 ## اختصارات الكيبورد / Keyboard
@@ -105,4 +130,4 @@ with `nodeIntegration` off and `contextIsolation` on, while `webSecurity` is
 disabled so http streams play and cross-origin media is not blocked. External
 links open in the system browser; navigation away from the local UI is blocked.
 
-النسخة: **3.9.7** — بودكاست وحكايات صوتية (اكتشاف عربي/حكايات أولاً عبر iTunes Search، والحلقات من RSS الرسمي لكل برنامج، اشتراك وتكملة من مكان الوقوف)، وضع نوم ذكي (بعد الحلقة أو دقائق أو ساعة محددة مع fade للصوت)، وتنبيهات ويندوز للحلقات الجديدة وماتشات فرقك (TheSportsDB المجاني)، فوق راديو 3.9.6 (radio-browser.info، مصر والعربي أولاً) وقائمة عائمة ولوحة تصنيفات عائمة وبلاير شيك بثيم التطبيق الفحمي والأحمر.
+النسخة: **3.9.8** — قسمي Twitch وYouTube بالمشغّلات الرسمية المدمجة زي ما هي (إعلانات وقيود الخدمة من غير تنزيل ولا تجاوز؛ من غير مفتاح API: قنوات Twitch معروفة + فتح بالاسم، ولينكات فيديو/بلاي ليست/قناة UC ليوتيوب وبحث الكلام بيفتح النتائج الرسمية في المتصفح لأن يوتيوب بيمنع تضمينها)، فوق 4 ثيمات شخصيات Attack on Titan (ميكاسا، ليفاي، هانجي، أرمين) بألوان أصلية بروح كل شخصية من غير أصول من المسلسل، وتونة لابسة أوتفيت كل ثيم، وانترو وسلوجان لكل ثيم، واختيار محفوظ بيتطبق فوراً (CSS variables خفيفة)، وخط Cinzel الحر (OFL) لأسماء الثيمات والانترو، والثيم الافتراضي زي ما هو. فوق بودكاست وحكايات صوتية (اكتشاف عربي/حكايات أولاً عبر iTunes Search، والحلقات من RSS الرسمي لكل برنامج، اشتراك وتكملة من مكان الوقوف)، وضع نوم ذكي (بعد الحلقة أو دقائق أو ساعة محددة مع fade للصوت)، وتنبيهات ويندوز للحلقات الجديدة وماتشات فرقك (TheSportsDB المجاني)، فوق راديو 3.9.6 (radio-browser.info، مصر والعربي أولاً) وقائمة عائمة ولوحة تصنيفات عائمة وبلاير شيك بثيم التطبيق الفحمي والأحمر.

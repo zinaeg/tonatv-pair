@@ -12,7 +12,8 @@ contextBridge.exposeInMainWorld('tunaBridge', {
   applyUpdate: () => ipcRenderer.invoke('apply-update'),
   getUpdateResult: () => ipcRenderer.invoke('get-update-result'),
   onUpdateProgress: (cb) => ipcRenderer.on('update-progress', (_e, d) => cb(d)),
+  embedHost: () => ipcRenderer.invoke('embed-host'),
   notify: (opts) => ipcRenderer.invoke('notify', opts),
   onNotifyClick: (cb) => ipcRenderer.on('notify-clicked', (_e, d) => cb(d)),
-  version: '3.9.7'
+  version: '3.9.8'
 });

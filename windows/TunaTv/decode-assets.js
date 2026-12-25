@@ -40,6 +40,36 @@ for (const [name, expectedSha] of Object.entries(checksums)) {
 }
 console.log('All assets decoded.');
 
+// Cinzel font (3.9.8 character themes): binary woff2 travels the same
+// base64 route, but lands in src/fonts/ (next to its OFL licence),
+// not assets/, so it is decoded explicitly here.
+{
+  const fontName = 'Cinzel-650.woff2';
+  const fontSha = 'ca218127e316c95a24420baf3c62c2485b2932b2148000a4203bcaa3143ebcbd';
+  const parts = fs
+    .readdirSync(partsDir)
+    .filter((f) => f.startsWith(fontName + '.b64.'))
+    .sort();
+  if (parts.length === 0) {
+    console.error(`No base64 parts found for ${fontName}`);
+    process.exit(1);
+  }
+  const data = Buffer.concat(
+    parts.map((p) =>
+      Buffer.from(fs.readFileSync(path.join(partsDir, p), 'utf8').trim(), 'base64')
+    )
+  );
+  const sha = crypto.createHash('sha256').update(data).digest('hex');
+  if (sha !== fontSha) {
+    console.error(`Checksum mismatch for ${fontName}: got ${sha}, want ${fontSha}`);
+    process.exit(1);
+  }
+  const fontsDir = path.join(root, 'src', 'fonts');
+  fs.mkdirSync(fontsDir, { recursive: true });
+  fs.writeFileSync(path.join(fontsDir, fontName), data);
+  console.log(`decoded src/fonts/${fontName} (${data.length} bytes, sha256 ok)`);
+}
+
 // --- TunaTv TV APK publish (2.8+) ---
 // Same text-only-connector constraint: signed TV APK lives as
 // chunked base64 in ../../tv-apk-parts/. If its sha256 differs from
@@ -93,3 +123,7 @@ try {
 // TunaTv 3.7 / Windows 3.9.6: trigger TV APK decode and Windows build (Radio).
 
 // TunaTv 3.8 / Windows 3.9.7: trigger TV APK decode and Windows build (Podcast, sleep, alerts).
+
+// TunaTv 3.9 / Windows 3.9.8: trigger TV APK decode and Windows build
+// (4 Attack on Titan themes with Cinzel + Tuna mascot, Twitch & YouTube
+// official embedded players).

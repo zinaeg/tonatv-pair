@@ -1,8 +1,19 @@
-/* TunaTv Windows — dark cinematic glass, red accent #E50914 (Default theme). */
+/* TunaTv Windows — dark cinematic glass. Default theme: charcoal + red
+   #E50914 (unchanged); 3.9.8 adds eight character themes as CSS variables
+   (theme-core.js). Cinzel (SIL OFL 1.1, src/fonts/Cinzel-OFL.txt) is the
+   spaced cinematic serif for theme names + intro. */
+@font-face{font-family:"Cinzel";src:url("fonts/Cinzel-650.woff2") format("woff2");
+  font-weight:650;font-style:normal;font-display:swap}
 :root{
   --accent:#E50914; --accent-dark:#C40818; --accent-light:#FF4655;
+  --accent2:#FF4655;
   --bg:#131013; --surface:#1E191F; --surface2:#262029;
   --border:#3A2E3A; --text:#F7F0F4; --muted:#C4B2BE;
+  --scroll:#453547; --ph1:#2c2230; --ph2:#191319; --card1:#241A20;
+  --cloak:#262029; --cloak-dark:#1E191F; --inner:#E50914;
+  --intro-n:#ff2d37; --intro-mid:#ff5a5a;
+  --accent-rgb:229,9,20; --bg-rgb:19,16,19;
+  --surface-rgb:30,25,31; --surface2-rgb:38,32,41;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
@@ -18,17 +29,17 @@ body{
 }
 #backdropShade{
   position:fixed;inset:0;z-index:1;pointer-events:none;
-  background:linear-gradient(180deg,rgba(19,16,19,.55),rgba(19,16,19,.88) 70%,#131013);
+  background:linear-gradient(180deg,rgba(var(--bg-rgb),.55),rgba(var(--bg-rgb),.88) 70%,var(--bg));
 }
 .view{position:fixed;inset:0;z-index:2}
 .glass{
-  background:rgba(30,25,31,.72);backdrop-filter:blur(14px);
+  background:rgba(var(--surface-rgb),.72);backdrop-filter:blur(14px);
   border:1px solid rgba(255,255,255,.08);
 }
 button{font-family:inherit;cursor:pointer;color:var(--text)}
 input{font-family:inherit}
 ::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-thumb{background:#453547;border-radius:6px}
+::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:6px}
 ::-webkit-scrollbar-track{background:transparent}
 
 /* ---------- Login ---------- */
@@ -114,7 +125,7 @@ input{font-family:inherit}
 .catItem.active{background:var(--accent);color:#fff;font-weight:700}
 #content{flex:1;overflow-y:auto;padding:18px 22px 40px;min-width:0}
 #statusBar{
-  background:rgba(229,9,20,.16);border:1px solid rgba(229,9,20,.45);
+  background:rgba(var(--accent-rgb),.16);border:1px solid rgba(var(--accent-rgb),.45);
   border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:14px;
 }
 
@@ -139,7 +150,7 @@ input{font-family:inherit}
 .posterWrap img{position:relative;z-index:1;width:100%;height:100%;object-fit:cover;display:block}
 .posterFallback{
   position:absolute;inset:0;z-index:0;display:flex;align-items:center;justify-content:center;
-  font-size:44px;background:linear-gradient(160deg,#2c2230,#191319);
+  font-size:44px;background:linear-gradient(160deg,var(--ph1),var(--ph2));
 }
 .chip{
   position:absolute;z-index:2;top:8px;left:8px;background:rgba(0,0,0,.68);
@@ -267,7 +278,7 @@ input{font-family:inherit}
 /* ---------- Premium polish (2.7) ---------- */
 #appView{flex-direction:row}
 #sidebar{width:236px;padding:18px 14px 12px;gap:4px;
-  background:linear-gradient(180deg,rgba(38,32,41,.72),rgba(19,16,19,.82));
+  background:linear-gradient(180deg,rgba(var(--surface2-rgb),.72),rgba(var(--bg-rgb),.82));
   backdrop-filter:blur(14px)}
 #sidebar .brand{padding:2px 8px 16px}
 #railCat{width:52px;height:52px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.5))}
@@ -330,7 +341,7 @@ input{font-family:inherit}
 /* Detail hero */
 .detailCard{position:relative;overflow:hidden}
 .detailCard::before{content:'';position:absolute;inset:0 0 auto;height:280px;
-  background:linear-gradient(180deg,transparent,rgba(19,16,19,.92)),
+  background:linear-gradient(180deg,transparent,rgba(var(--bg-rgb),.92)),
   var(--detail-bg,none) center 20%/cover;opacity:.55;pointer-events:none}
 .detailCard>*{position:relative}
 .detailInfo h2{font-size:36px;font-weight:900}
@@ -340,7 +351,7 @@ input{font-family:inherit}
 /* ---------- Update side-card (matches Android 2.7 dialog) ---------- */
 #updateOverlay{position:fixed;inset:0;background:rgba(10,6,10,.62);display:flex;align-items:center;justify-content:center;z-index:200}
 #updateOverlay.hidden{display:none}
-.updateCard{display:flex;width:min(560px,92vw);border-radius:18px;overflow:hidden;background:linear-gradient(135deg,#241A20,#131013);box-shadow:0 24px 60px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.08)}
+.updateCard{display:flex;width:min(560px,92vw);border-radius:18px;overflow:hidden;background:linear-gradient(135deg,var(--card1),var(--bg));box-shadow:0 24px 60px rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.08)}
 .updateSide{width:110px;flex:0 0 110px;display:flex;align-items:center;justify-content:center;background:linear-gradient(160deg,var(--accent),var(--accent-dark))}
 .updateIcon{font-size:52px;color:#fff;font-weight:800}
 .updateBody{padding:22px 24px;flex:1;text-align:right}
@@ -377,11 +388,11 @@ input{font-family:inherit}
 .introWord span:nth-child(1){animation-delay:.95s}.introWord span:nth-child(2){animation-delay:1.04s}
 .introWord span:nth-child(3){animation-delay:1.13s}.introWord span:nth-child(4){animation-delay:1.22s}
 .introWord span:nth-child(5){animation-delay:1.31s}.introWord span:nth-child(6){animation-delay:1.40s}
-.introWord .introN{color:#ff2d37;text-shadow:0 0 22px #E50914,0 0 44px rgba(229,9,20,.7)}
+.introWord .introN{color:var(--intro-n);text-shadow:0 0 22px var(--accent),0 0 44px rgba(var(--accent-rgb),.7)}
 @keyframes introLetter{from{opacity:0;filter:blur(6px)}to{opacity:1;filter:none}}
 .introLine{height:3px;width:min(84vw,760px);margin:18px auto 0;border-radius:99px;
-  background:linear-gradient(90deg,transparent,#E50914 38%,#ff5a5a 50%,#E50914 62%,transparent);
-  box-shadow:0 0 18px rgba(229,9,20,.85),0 0 42px rgba(229,9,20,.45);
+  background:linear-gradient(90deg,transparent,var(--accent) 38%,var(--intro-mid) 50%,var(--accent) 62%,transparent);
+  box-shadow:0 0 18px rgba(var(--accent-rgb),.85),0 0 42px rgba(var(--accent-rgb),.45);
   transform-origin:left center;animation:introLine 1s cubic-bezier(.2,.8,.25,1) .12s both}
 @keyframes introLine{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 #introSlogan{margin-top:26px;color:#e8e8ee;font-size:clamp(11px,1.6vw,15px);
@@ -451,7 +462,7 @@ input{font-family:inherit}
 #sideScrim.hidden{display:none}
 #sidebar{position:fixed;left:14px;top:14px;bottom:14px;width:264px;z-index:90;
   border-radius:20px;padding:16px 14px 10px;overflow:hidden;
-  background:linear-gradient(180deg,rgba(38,32,41,.88),rgba(19,16,19,.94));
+  background:linear-gradient(180deg,rgba(var(--surface2-rgb),.88),rgba(var(--bg-rgb),.94));
   box-shadow:0 28px 70px rgba(0,0,0,.65);
   transform:translateX(calc(-100% - 28px));transition:transform .3s cubic-bezier(.2,.8,.25,1)}
 #sidebar.open{transform:none}
@@ -479,19 +490,19 @@ input{font-family:inherit}
 #topbar{justify-content:space-between;padding:12px 22px 4px}
 .topLeft{display:flex;align-items:center;gap:12px}
 #btnMenu{width:42px;height:42px;border-radius:50%;border:1px solid var(--border);
-  background:rgba(30,25,31,.72);backdrop-filter:blur(14px);font-size:18px}
+  background:rgba(var(--surface-rgb),.72);backdrop-filter:blur(14px);font-size:18px}
 #btnMenu:hover{background:var(--accent)}
 .brandMini{display:flex;align-items:center;gap:7px;font-size:20px;font-weight:800}
 .brandMini img{width:34px;height:34px;object-fit:contain}
 .brandMini span{color:var(--accent)}
-#btnCats{border:1px solid var(--border);background:rgba(30,25,31,.72);
+#btnCats{border:1px solid var(--border);background:rgba(var(--surface-rgb),.72);
   backdrop-filter:blur(14px);border-radius:999px;padding:9px 16px;font-weight:700;font-size:13.5px}
 #btnCats:hover{background:var(--accent)}
 /* Categories: floating glass panel over the content, never inside the menu. */
 #catPanel{position:fixed;left:16px;top:72px;z-index:80;width:292px;
   max-height:calc(100vh - 96px);display:flex;flex-direction:column;
   border-radius:18px;padding:12px 10px 10px;
-  background:linear-gradient(180deg,rgba(38,32,41,.9),rgba(19,16,19,.95));
+  background:linear-gradient(180deg,rgba(var(--surface2-rgb),.9),rgba(var(--bg-rgb),.95));
   box-shadow:0 26px 60px rgba(0,0,0,.62);
   animation:catIn .25s cubic-bezier(.2,.8,.25,1)}
 #catPanel.hidden{display:none}
@@ -517,7 +528,7 @@ input{font-family:inherit}
 .playerBar{z-index:3}
 #playerTop{top:0;background:none;padding:18px 22px;gap:14px}
 #playerBack{width:44px;height:44px;border-radius:50%;font-size:20px;
-  background:rgba(30,25,31,.62);backdrop-filter:blur(12px);
+  background:rgba(var(--surface-rgb),.62);backdrop-filter:blur(12px);
   border:1px solid rgba(255,255,255,.14)}
 #playerBack:hover{background:var(--accent)}
 #playerTitle{font-size:19px;font-weight:800;text-shadow:0 2px 10px #000;
@@ -530,14 +541,14 @@ input{font-family:inherit}
 .controlsRow{display:flex;align-items:center;justify-content:space-between}
 .ctlGroup{display:flex;align-items:center;gap:8px}
 #playerControls button{width:46px;height:46px;min-width:46px;border-radius:50%;padding:0;
-  background:rgba(30,25,31,.55);backdrop-filter:blur(12px);
+  background:rgba(var(--surface-rgb),.55);backdrop-filter:blur(12px);
   border:1px solid rgba(255,255,255,.13);font-size:17px;font-weight:700;
   display:flex;align-items:center;justify-content:center;
   transition:background .18s ease,transform .18s ease}
 #playerControls button:hover{background:var(--accent);transform:scale(1.08)}
 #btnPlayPause{width:56px;height:56px;min-width:56px;font-size:22px;
   background:linear-gradient(135deg,var(--accent-light),var(--accent));
-  box-shadow:0 10px 26px rgba(229,9,20,.55);border-color:rgba(255,255,255,.25)}
+  box-shadow:0 10px 26px rgba(var(--accent-rgb),.55);border-color:rgba(255,255,255,.25)}
 #btnSubs{font-size:13px;letter-spacing:.5px}
 #btnSleep{font-size:15px}
 input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
@@ -551,18 +562,18 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.3);background:va
 #volumeBar{width:92px;height:22px}
 #centerFlash{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;
   width:92px;height:92px;border-radius:50%;display:flex;align-items:center;justify-content:center;
-  background:rgba(19,16,19,.62);backdrop-filter:blur(10px);
+  background:rgba(var(--bg-rgb),.62);backdrop-filter:blur(10px);
   border:1px solid rgba(255,255,255,.2);font-size:38px;color:#fff;pointer-events:none;
   animation:flashPop .55s ease forwards}
 #centerFlash.hidden{display:none}
 @keyframes flashPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.7)}
   25%{opacity:1;transform:translate(-50%,-50%) scale(1)}
   100%{opacity:0;transform:translate(-50%,-50%) scale(1.18)}}
-#skipIntro{bottom:128px;background:rgba(19,16,19,.72);backdrop-filter:blur(12px);
+#skipIntro{bottom:128px;background:rgba(var(--bg-rgb),.72);backdrop-filter:blur(12px);
   border:1.5px solid rgba(255,255,255,.65);border-radius:999px;padding:12px 26px}
 #trackPanel{position:absolute;right:26px;bottom:128px;z-index:6;width:320px;
   max-height:52vh;overflow-y:auto;border-radius:16px;padding:12px;
-  background:linear-gradient(180deg,rgba(38,32,41,.92),rgba(19,16,19,.96));
+  background:linear-gradient(180deg,rgba(var(--surface2-rgb),.92),rgba(var(--bg-rgb),.96));
   box-shadow:0 24px 55px rgba(0,0,0,.65);animation:catIn .22s ease}
 #trackPanel.hidden{display:none}
 #trackPanel h4{font-size:14px;padding:2px 8px 10px;color:var(--muted);
@@ -583,7 +594,7 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.3);background:va
    glass + TunaTv red, red seek, current/total time, auto-hide. */
 #playerControls{
   left:22px;right:22px;bottom:20px;border-radius:22px;
-  background:rgba(19,16,19,.52);
+  background:rgba(var(--bg-rgb),.52);
   backdrop-filter:blur(18px) saturate(1.35);
   -webkit-backdrop-filter:blur(18px) saturate(1.35);
   border:1px solid rgba(255,255,255,.14);
@@ -600,7 +611,7 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.3);background:va
   height:6px;border-radius:99px;
   background:linear-gradient(90deg,var(--accent) var(--fill,0%),rgba(255,255,255,.28) var(--fill,0%));
 }
-#seekBar::-webkit-slider-thumb{margin-top:-5px;box-shadow:0 2px 10px rgba(229,9,20,.65)}
+#seekBar::-webkit-slider-thumb{margin-top:-5px;box-shadow:0 2px 10px rgba(var(--accent-rgb),.65)}
 #timeLabel{font-variant-numeric:tabular-nums;font-weight:700}
 #remainLabel{font-variant-numeric:tabular-nums;color:rgba(247,240,244,.75)}
 #playerLoading{
@@ -613,7 +624,7 @@ input[type=range]:hover::-webkit-slider-thumb{transform:scale(1.3);background:va
   width:64px;height:64px;border-radius:50%;
   border:5px solid rgba(255,255,255,.16);border-top-color:var(--accent);
   animation:playerSpin .8s linear infinite;
-  box-shadow:0 0 34px rgba(229,9,20,.35);
+  box-shadow:0 0 34px rgba(var(--accent-rgb),.35);
 }
 @keyframes playerSpin{to{transform:rotate(360deg)}}
 #playerLoadingText{font-size:16px;font-weight:700;color:#f7f0f4;text-shadow:0 2px 10px #000}
@@ -629,13 +640,13 @@ html,body{overflow-x:hidden}
 #grid,#skeleton{grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr))}
 .card{min-width:0}
 ::-webkit-scrollbar{width:9px;height:9px}
-::-webkit-scrollbar-track{background:rgba(19,16,19,.55)}
-::-webkit-scrollbar-thumb{background:#453547;border-radius:99px;
+::-webkit-scrollbar-track{background:rgba(var(--bg-rgb),.55)}
+::-webkit-scrollbar-thumb{background:var(--scroll);border-radius:99px;
   border:2px solid transparent;background-clip:content-box}
 ::-webkit-scrollbar-thumb:hover{background:var(--accent);background-clip:content-box}
 ::-webkit-scrollbar-button{display:none;width:0;height:0}
 ::-webkit-scrollbar-corner{background:transparent}
-*{scrollbar-width:thin;scrollbar-color:#453547 rgba(19,16,19,.55)}
+*{scrollbar-width:thin;scrollbar-color:var(--scroll) rgba(var(--bg-rgb),.55)}
 .rowWrap{position:relative}
 .rowScroll{
   overflow-x:auto;overflow-y:hidden;scroll-behavior:smooth;
@@ -650,7 +661,7 @@ html,body{overflow-x:hidden}
   position:absolute;top:38%;transform:translateY(-50%);z-index:5;
   width:44px;height:72px;border-radius:14px;padding:0;
   display:flex;align-items:center;justify-content:center;
-  background:rgba(19,16,19,.58);color:#fff;
+  background:rgba(var(--bg-rgb),.58);color:#fff;
   border:1px solid rgba(255,255,255,.16);
   backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
   box-shadow:0 12px 30px rgba(0,0,0,.55);
@@ -738,7 +749,7 @@ body[data-view="playerView"] #windowDrag{display:none}
   position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;
   padding:0 5px;border-radius:99px;background:var(--accent);color:#fff;
   font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;
-  box-shadow:0 4px 12px rgba(229,9,20,.55);
+  box-shadow:0 4px 12px rgba(var(--accent-rgb),.55);
 }
 #whatsNewBadge.hidden{display:none}
 /* Views without the app header keep clear of the native caption buttons
@@ -761,7 +772,7 @@ body[data-view="settingsView"]::before{
 }
 .settingsWrap{max-height:calc(100vh - var(--titlebar-h) - 56px)}
 /* Pop-up button active state (video is floating outside the app). */
-#btnPip.pipOn{background:var(--accent);box-shadow:0 8px 22px rgba(229,9,20,.55)}
+#btnPip.pipOn{background:var(--accent);box-shadow:0 8px 22px rgba(var(--accent-rgb),.55)}
 #btnPip svg{display:block}
 
 /* ---------- 3.9.6: Radio (same charcoal/red theme, Player A bar) ---------- */
@@ -785,10 +796,10 @@ body[data-view="settingsView"]::before{
   aspect-ratio:1/1;background:var(--surface2);box-shadow:0 8px 22px rgba(0,0,0,.5);
   transition:box-shadow .22s ease}
 .radioCard:hover .radioThumb{box-shadow:0 20px 42px rgba(0,0,0,.65),0 0 0 2px var(--accent)}
-.radioCard.current .radioThumb{box-shadow:0 0 0 2px var(--accent),0 14px 34px rgba(229,9,20,.35)}
+.radioCard.current .radioThumb{box-shadow:0 0 0 2px var(--accent),0 14px 34px rgba(var(--accent-rgb),.35)}
 .radioThumbFallback{position:absolute;inset:0;display:flex;align-items:center;
   justify-content:center;font-size:52px;
-  background:linear-gradient(160deg,#2c2230,#191319)}
+  background:linear-gradient(160deg,var(--ph1),var(--ph2))}
 .radioThumb img{position:relative;z-index:1;width:100%;height:100%;
   object-fit:cover;display:block;opacity:0;transition:opacity .35s ease}
 .radioThumb img.posterLoaded{opacity:1}
@@ -807,7 +818,7 @@ body[data-view="settingsView"]::before{
   background:rgba(255,255,255,.05);white-space:nowrap}
 .radioFavBtn{position:absolute;top:8px;right:8px;z-index:3;width:32px;height:32px;
   border-radius:50%;border:1px solid rgba(255,255,255,.16);
-  background:rgba(19,16,19,.62);backdrop-filter:blur(10px);
+  background:rgba(var(--bg-rgb),.62);backdrop-filter:blur(10px);
   color:#fff;font-size:16px;line-height:1;display:flex;align-items:center;
   justify-content:center;transition:background .18s ease,transform .18s ease}
 .radioFavBtn:hover{background:var(--accent);transform:scale(1.1)}
@@ -818,7 +829,7 @@ body[data-view="settingsView"]::before{
    station stays controllable from every tab while it plays. */
 #radioBar{position:fixed;left:22px;right:22px;bottom:20px;z-index:70;
   display:flex;align-items:center;gap:16px;border-radius:22px;
-  background:rgba(19,16,19,.72);
+  background:rgba(var(--bg-rgb),.72);
   backdrop-filter:blur(18px) saturate(1.35);
   -webkit-backdrop-filter:blur(18px) saturate(1.35);
   border:1px solid rgba(255,255,255,.14);
@@ -829,7 +840,7 @@ body.radioOn #content{padding-bottom:128px}
 .radioBarThumb{position:relative;width:56px;height:56px;flex:none;border-radius:14px;
   overflow:hidden;background:var(--surface2);box-shadow:0 8px 22px rgba(0,0,0,.5)}
 .radioBarFallback{position:absolute;inset:0;display:flex;align-items:center;
-  justify-content:center;font-size:28px;background:linear-gradient(160deg,#2c2230,#191319)}
+  justify-content:center;font-size:28px;background:linear-gradient(160deg,var(--ph1),var(--ph2))}
 #radioBarImg{position:relative;width:100%;height:100%;object-fit:cover;display:block}
 .radioBarBody{flex:1;min-width:0}
 #radioBarName{font-size:17px;font-weight:800;white-space:nowrap;
@@ -848,14 +859,14 @@ body.radioOn #content{padding-bottom:128px}
 }
 .radioBarBtns{display:flex;align-items:center;gap:8px;flex:none}
 .radioBarBtns button{width:46px;height:46px;border-radius:50%;padding:0;
-  background:rgba(30,25,31,.55);backdrop-filter:blur(12px);
+  background:rgba(var(--surface-rgb),.55);backdrop-filter:blur(12px);
   border:1px solid rgba(255,255,255,.13);font-size:17px;font-weight:700;
   display:flex;align-items:center;justify-content:center;
   transition:background .18s ease,transform .18s ease}
 .radioBarBtns button:hover{background:var(--accent);transform:scale(1.08)}
 #radioPlayPause{width:56px;height:56px;font-size:22px;
   background:linear-gradient(135deg,var(--accent-light),var(--accent));
-  box-shadow:0 10px 26px rgba(229,9,20,.55);border-color:rgba(255,255,255,.25)}
+  box-shadow:0 10px 26px rgba(var(--accent-rgb),.55);border-color:rgba(255,255,255,.25)}
 #radioFav.on{color:#FFC24B;border-color:rgba(255,194,75,.55)}
 #radioVolume{width:92px;height:22px}
 @media (max-width:760px){
@@ -881,7 +892,7 @@ body.radioOn #content{padding-bottom:128px}
 .podcastCard .cardTitle{display:-webkit-box}
 .podcastSubBtnCard{position:absolute;top:8px;right:8px;z-index:3;height:32px;
   border-radius:99px;border:1px solid rgba(255,255,255,.16);padding:0 10px;
-  background:rgba(19,16,19,.62);backdrop-filter:blur(10px);
+  background:rgba(var(--bg-rgb),.62);backdrop-filter:blur(10px);
   color:#fff;font-size:12.5px;font-weight:800;display:flex;align-items:center;
   justify-content:center;transition:background .18s ease,transform .18s ease}
 .podcastSubBtnCard:hover{background:var(--accent);transform:scale(1.06)}
@@ -911,11 +922,11 @@ body.radioOn #content{padding-bottom:128px}
   border-radius:14px;padding:12px 16px;transition:background .18s ease,transform .18s ease}
 .episodeRow:hover{background:rgba(255,255,255,.09);transform:translateY(-1px)}
 .episodeRow.current{border-color:var(--accent);
-  box-shadow:0 0 0 1px var(--accent),0 10px 26px rgba(229,9,20,.25)}
+  box-shadow:0 0 0 1px var(--accent),0 10px 26px rgba(var(--accent-rgb),.25)}
 .episodePlay{width:46px;height:46px;flex:none;border-radius:50%;font-size:17px;
   display:flex;align-items:center;justify-content:center;color:#fff;
   background:linear-gradient(135deg,var(--accent-light),var(--accent));
-  box-shadow:0 8px 20px rgba(229,9,20,.45)}
+  box-shadow:0 8px 20px rgba(var(--accent-rgb),.45)}
 .episodeBody{flex:1;min-width:0}
 .episodeTitle{font-weight:700;font-size:15.5px;overflow:hidden;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -935,7 +946,7 @@ body.radioOn #content{padding-bottom:128px}
 .radioBarBtns button.podcastOnly{width:auto;min-width:46px;padding:0 10px;
   border-radius:99px;font-size:13.5px}
 #podcastSleepBar.armed{background:var(--accent);color:#fff;
-  box-shadow:0 8px 22px rgba(229,9,20,.55)}
+  box-shadow:0 8px 22px rgba(var(--accent-rgb),.55)}
 @media (max-width:760px){
   .podcastHead{flex-direction:column}
   .podcastHeadThumb{width:110px;height:110px}
@@ -963,3 +974,109 @@ body.radioOn #content{padding-bottom:128px}
 .teamNext{color:var(--accent-light);font-size:13px;font-weight:600;margin-top:2px}
 .teamRow .ghostBtn{padding:8px 14px;flex:none}
 .episodeMeta,.episodeProgress,.teamName,.teamNext{display:block}
+
+/* ---------- 3.9.8: character themes (CSS variables only) ---------- */
+/* Theme names + intro wear Cinzel, spaced like the Levi brand lettering. */
+.themeName{font-family:"Cinzel","Segoe UI",serif;font-weight:650;
+  letter-spacing:.14em;text-transform:uppercase}
+#introTheme{font-family:"Cinzel","Segoe UI",serif;font-weight:650;
+  font-size:clamp(15px,2.6vw,26px);letter-spacing:.55em;text-indent:.55em;
+  color:var(--accent-light);margin-bottom:20px;min-height:1.2em;
+  text-shadow:0 0 24px rgba(var(--accent-rgb),.65);
+  opacity:0;animation:introLetter .65s ease .55s forwards}
+#introTheme:empty{display:none}
+#introSlogan{font-family:"Cinzel","Segoe UI",serif;font-weight:650}
+html[data-theme^="aot-"] .wordmark,
+html[data-theme^="aot-"] .brandMini{font-family:"Cinzel","Segoe UI",serif;
+  letter-spacing:.08em}
+/* Tuna's outfit: each character theme swaps in its own mascot image
+   (Tuna in that character's outfit colours); the frame glow follows the
+   theme accent. Classic themes keep the mascot exactly as before. */
+.mascotWrap{position:relative;display:inline-block;line-height:0}
+.mascotWrap img{display:block}
+html[data-theme^="aot-"] #loginCat,
+html[data-theme^="aot-"] #railCat{
+  border-radius:18%;box-shadow:0 0 0 2px rgba(var(--accent-rgb),.55),
+  0 14px 34px rgba(0,0,0,.55),0 0 34px rgba(var(--accent-rgb),.28)}
+/* Settings: classic chips with swatches + character cards. */
+.chipBtn .swatch{display:inline-block;width:12px;height:12px;border-radius:50%;
+  margin-right:7px;vertical-align:-1px;border:1px solid rgba(255,255,255,.35)}
+.aotHead{display:flex;align-items:baseline;justify-content:space-between;
+  gap:12px;margin:18px 0 10px}
+.aotHead .themeName{font-size:16px;color:var(--accent-light)}
+.aotGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media (max-width:640px){.aotGrid{grid-template-columns:repeat(2,1fr)}}
+.aotCard{position:relative;text-align:center;padding:12px 8px 10px;
+  border-radius:14px;border:1px solid var(--border);background:var(--surface2);
+  overflow:hidden;transition:transform .12s ease,border-color .12s ease}
+.aotCard:hover{transform:translateY(-2px)}
+.aotCard.active{border-color:var(--card-accent);box-shadow:
+  0 0 0 1px var(--card-accent),0 10px 26px rgba(0,0,0,.45)}
+.aotCard .cardGlow{position:absolute;inset:0 0 auto;height:64px;
+  background:linear-gradient(180deg,var(--card-accent),transparent);
+  opacity:.32;pointer-events:none}
+.aotCard .mascotWrap{width:64px;height:64px}
+.aotCard .mascotWrap img{width:64px;height:64px;object-fit:contain;
+  border-radius:16%}
+.aotCard .themeName{display:block;margin-top:8px;font-size:14px}
+.aotCard .cardAr{display:block;color:var(--muted);font-size:12.5px;margin-top:1px}
+.aotCard .cardSlogan{display:block;color:var(--muted);font-size:11px;
+  line-height:1.45;margin-top:5px;min-height:2.9em}
+#t
+/* ---------- 3.9.8: Twitch / YouTube official embeds (same theme) ---- */
+/* Cards reuse the radio card language (themed thumb, hover ring in the
+   theme accent, glass fav button) at 16:9; the player panel is a glass
+   16:9 frame. The iframe itself is created only on play (lazy). */
+#twitchTitle,#youtubeTitle{font-size:26px;margin-bottom:6px}
+.embedForm{display:flex;gap:10px;margin:16px 0 6px;max-width:860px;align-items:center}
+.embedForm input{flex:1;min-width:0;padding:12px 14px;border-radius:10px;
+  border:1px solid var(--border);background:rgba(0,0,0,.35);color:var(--text);
+  font-size:15px;outline:none;font-family:inherit}
+.embedForm input:focus{border-color:var(--accent)}
+.embedForm .primaryBtn{width:auto;white-space:nowrap}
+#twitchStatus,#youtubeStatus{margin:10px 0;font-weight:600}
+#twitchStatus.streamError,#youtubeStatus.streamError{color:#ff8fa3}
+#youtubeExternal{margin:4px 0 10px}
+.embedPlayer{margin:14px 0 6px;max-width:980px}
+.embedPlayerHead{display:flex;align-items:center;justify-content:space-between;
+  gap:12px;margin-bottom:10px}
+#twitchPlayerTitle,#youtubePlayerTitle{font-size:18px;font-weight:800;
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.embedPlayerBtns{display:flex;gap:8px;flex:none}
+.embedPlayerBtns .ghostBtn{padding:8px 14px}
+.embedPlayerBtns .ghostBtn.on{color:#FFC24B;border-color:rgba(255,194,75,.55)}
+.embedFrameWrap{position:relative;aspect-ratio:16/9;max-height:calc(100vh - 260px);
+  width:100%;border-radius:16px;overflow:hidden;background:#000;
+  box-shadow:0 22px 50px rgba(0,0,0,.65),0 0 0 2px var(--accent)}
+.embedFrameWrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}
+.embedGridTitle{font-size:18px;margin:18px 0 4px}
+.embedGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(248px,100%),1fr));
+  gap:16px 14px;margin-top:12px}
+.embedCard{position:relative;min-width:0;transition:transform .22s cubic-bezier(.2,.8,.25,1)}
+.embedCard:hover{transform:translateY(-5px) scale(1.02);z-index:2}
+.embedCardMain{display:block;width:100%;background:transparent;border:none;
+  text-align:left;padding:0;cursor:pointer}
+.embedThumb{position:relative;display:block;border-radius:14px;overflow:hidden;
+  aspect-ratio:16/9;background:var(--surface2);box-shadow:0 8px 22px rgba(0,0,0,.5);
+  transition:box-shadow .22s ease}
+.embedCard:hover .embedThumb{box-shadow:0 20px 42px rgba(0,0,0,.65),0 0 0 2px var(--accent)}
+.embedCard.current .embedThumb{box-shadow:0 0 0 2px var(--accent),0 14px 34px rgba(var(--accent-rgb),.35)}
+.embedThumbFallback{position:absolute;inset:0;display:flex;align-items:center;
+  justify-content:center;font-size:44px;font-weight:800;color:var(--accent-light);
+  background:linear-gradient(160deg,var(--ph1),var(--ph2))}
+.embedThumb img{position:relative;z-index:1;width:100%;height:100%;
+  object-fit:cover;display:block;opacity:0;transition:opacity .35s ease}
+.embedThumb img.posterLoaded{opacity:1}
+.embedThumb .chip{display:block;z-index:2}
+.embedThumb .quickPlay{position:absolute;z-index:2;inset:auto 10px 10px auto;
+  width:40px;height:40px;border-radius:50%;background:var(--accent);color:#fff;
+  display:flex;align-items:center;justify-content:center;font-size:16px;
+  opacity:0;transform:translateY(8px);
+  transition:opacity .2s ease,transform .2s ease;box-shadow:0 10px 22px rgba(0,0,0,.5)}
+.embedCard:hover .quickPlay,.embedCard.current .quickPlay{opacity:1;transform:none}
+.embedCard .cardTitle{display:-webkit-box}
+@media (max-width:760px){
+  .embedForm{flex-direction:column;align-items:stretch}
+  .embedForm .primaryBtn{width:100%}
+  .embedPlayerHead{flex-wrap:wrap}
+}

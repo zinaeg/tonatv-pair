@@ -261,10 +261,10 @@ test('embed: UI wired lazy, themed cards, stops on leave, version pinned', () =>
   assert.match(css, /\.embedFrameWrap\{[^}]*var\(--accent\)/);
 
   // Same 3.9.8 release: version untouched everywhere, files packaged.
-  assert.equal(pkg.version, '3.9.8');
-  assert.match(main, /const VERSION = '3\.9\.8'/);
-  assert.match(preload, /version: '3\.9\.8'/);
-  assert.match(html, /TunaTv 3\.9\.8/);
+  assert.equal(pkg.version, '3.9.9');
+  assert.match(main, /const VERSION = '3\.9\.9'/);
+  assert.match(preload, /version: '3\.9\.9'/);
+  assert.match(html, /TunaTv 3\.9\.9/);
   assert.ok(pkg.build.files.includes('embed-core.js'));
   assert.ok(pkg.build.files.includes('embed-host.js'));
   assert.match(pkg.scripts.test, /tests\/embed\.test\.js/);

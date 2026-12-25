@@ -16,7 +16,7 @@ const posterCore = require('./poster-core');
 const dns = require('dns').promises;
 const { createEmbedHost } = require('./embed-host');
 
-const VERSION = '3.9.8';
+const VERSION = '3.9.9';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
@@ -218,14 +218,31 @@ function createWindow() {
   setTimeout(() => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show(); }, 3000);
 
   // External links (e.g. YouTube trailer) open in the system browser.
+  // 3.9.9: popups/navigation attempts from inside the official
+  // Twitch/YouTube embeds must NOT leave TunaTv automatically
+  // (same bug as Android 3.9: playback kicked the user out to the
+  // platform app/browser and back to a fresh start). Embed-host
+  // popups are denied silently; explicit ↗ buttons use the
+  // openExternal bridge instead.
+  const isEmbedHost = (url) => {
+    try {
+      const h = new URL(url).hostname.toLowerCase();
+      return h === 'player.twitch.tv' || h.endsWith('.twitch.tv')
+        || h === 'youtube.com' || h.endsWith('.youtube.com')
+        || h.endsWith('.youtube-nocookie.com')
+        || h === 'accounts.google.com';
+    } catch (_) { return false; }
+  };
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    if (/^https?:\/\//i.test(url) && !isEmbedHost(url))
+      shell.openExternal(url);
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (!url.startsWith('file://')) {
       event.preventDefault();
-      if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+      if (/^https?:\/\//i.test(url) && !isEmbedHost(url))
+        shell.openExternal(url);
     }
   });
 

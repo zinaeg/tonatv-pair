@@ -61,6 +61,6 @@
     "start": "electron .",
     "test": "node --test tests/stream-update.test.js tests/update-install.test.js tests/player.test.js tests/player-ui.test.js tests/poster.test.js tests/rows-ui.test.js tests/radio.test.js tests/podcast.test.js tests/theme.test.js tests/embed.test.js"
   },
-  "version": "3.9.8",
+  "version": "3.9.9",
   "productName": "TunaTv"
 }

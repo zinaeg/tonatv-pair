@@ -16,7 +16,7 @@ const EXPECTED = [
   ['aot-mikasa', 'Mikasa', 'ميكاسا'], ['aot-levi', 'Levi', 'ليفاي'],
   ['aot-hange', 'Hange', 'هانجي'], ['aot-armin', 'Armin', 'أرمين']
 ];
-// Themes removed from 3.9.8: a saved choice of any of these must
+// Themes removed from 3.9.9: a saved choice of any of these must
 // migrate safely to the default theme (see migration test below).
 const REMOVED = ['aot-eren', 'aot-erwin', 'aot-sasha', 'aot-annie'];
 
@@ -220,14 +220,14 @@ test('removed themes: gone everywhere, saved choice migrates to default', () => 
       'tuna-aot-' + en.toLowerCase() + '.webp')), en + ' mascot kept');
 });
 
-test('3.9.8: versions match everywhere', () => {
+test('3.9.9: versions match everywhere', () => {
   const pkg = JSON.parse(read('package.json'));
   const main = read('main.js');
   const preload = read('preload.js');
   const html = read('src/index.html');
-  assert.equal(pkg.version, '3.9.8');
-  assert.equal(main.match(/const VERSION = '([^']+)'/)[1], '3.9.8');
-  assert.ok(preload.includes("version: '3.9.8'"));
-  assert.equal((html.match(/TunaTv 3\.9\.8/g) || []).length, 3);
+  assert.equal(pkg.version, '3.9.9');
+  assert.equal(main.match(/const VERSION = '([^']+)'/)[1], '3.9.9');
+  assert.ok(preload.includes("version: '3.9.9'"));
+  assert.equal((html.match(/TunaTv 3\.9\.9/g) || []).length, 3);
   assert.ok(!html.includes('3.9.7'), 'no stale version in UI');
 });

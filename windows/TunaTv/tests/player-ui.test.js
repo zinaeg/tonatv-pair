@@ -132,7 +132,7 @@ function boot(bridge) {
   sandbox.window = sandbox;
   sandbox.self = sandbox;
   vm.createContext(sandbox);
-  for (const f of ['stream-core.js', 'player-core.js', 'poster-core.js', 'src/app.js']) {
+  for (const f of ['stream-core.js', 'player-core.js', 'poster-core.js', 'radio-core.js', 'podcast-core.js', 'alerts-core.js', 'src/app.js']) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sandbox, { filename: f });
   }
   return { els, document, hlsInstances, sandbox };

@@ -3,7 +3,7 @@
 // Credentials live in the renderer's localStorage on this PC only; they are
 // never written to code, logs, or any server other than the user's own
 // Xtream server (sent only as part of the API/stream URLs the user entered).
-const { app, BrowserWindow, ipcMain, shell, net, session, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, net, session, protocol, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -15,7 +15,7 @@ const playerCore = require('./player-core');
 const posterCore = require('./poster-core');
 const dns = require('dns').promises;
 
-const VERSION = '3.9.6';
+const VERSION = '3.9.7';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');
@@ -626,6 +626,39 @@ ipcMain.handle('apply-update', async (event) => {
     return { ok: false, error: String(e && e.message || e), url: pendingUpdate.url, logPath: updateLogPath() };
   } finally {
     if (!quitScheduled) applyInFlight = false;
+  }
+});
+
+// --- Windows notifications (3.9.7) ----------------------------------------
+// New podcast episodes + match alerts, decided by the renderer (which owns
+// subscriptions/teams and the light background check). The main process
+// only shows the toast: title/body are length-capped plain text, the icon
+// is the app icon, and a click brings TunaTv forward and tells the
+// renderer which alert it was so it can open the right place. The
+// AppUserModelId set above is what lets Windows attribute the toast.
+ipcMain.handle('notify', async (_event, opts) => {
+  try {
+    if (!Notification.isSupported()) return { ok: false, error: 'unsupported' };
+    const title = String((opts && opts.title) || '').slice(0, 120).trim();
+    const body = String((opts && opts.body) || '').slice(0, 300).trim();
+    if (!title) return { ok: false, error: 'bad-title' };
+    const id = String((opts && opts.id) || '').slice(0, 200);
+    const n = new Notification({
+      title, body,
+      icon: path.join(__dirname, 'assets', 'icon.png')
+    });
+    n.on('click', () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+        try { mainWindow.webContents.send('notify-clicked', { id }); } catch (_) {}
+      }
+    });
+    n.show();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
   }
 });
 

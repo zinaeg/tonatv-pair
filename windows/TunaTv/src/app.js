@@ -449,6 +449,7 @@ function renderGrid() {
   stopPreview();
   $('streamWrap').classList.add('hidden');
   $('radioWrap').classList.add('hidden');
+  $('podcastWrap').classList.add('hidden');
   $('homeRows').classList.add('hidden');
   $('gridWrap').classList.remove('hidden');
   S.gridList = currentList();
@@ -474,6 +475,7 @@ function appendGridPage() {
 function renderHome() {
   $('streamWrap').classList.add('hidden');
   $('radioWrap').classList.add('hidden');
+  $('podcastWrap').classList.add('hidden');
   $('gridWrap').classList.add('hidden');
   $('emptyState').classList.add('hidden');
   const wrap = $('homeRows');
@@ -643,6 +645,7 @@ async function switchTab(tab) {
       $('homeRows').classList.add('hidden');
       $('gridWrap').classList.add('hidden');
       $('radioWrap').classList.add('hidden');
+      $('podcastWrap').classList.add('hidden');
       $('emptyState').classList.add('hidden');
       $('streamWrap').classList.remove('hidden');
       setTimeout(() => $('streamInput').focus(), 60);
@@ -653,11 +656,24 @@ async function switchTab(tab) {
       $('homeRows').classList.add('hidden');
       $('gridWrap').classList.add('hidden');
       $('streamWrap').classList.add('hidden');
+      $('podcastWrap').classList.add('hidden');
       $('emptyState').classList.add('hidden');
       $('radioWrap').classList.remove('hidden');
       R.query = '';
       renderRadioCats();
       await loadRadio(false);
+    } else if (tab === 'podcasts') {
+      // Lazy like Radio: iTunes/RSS load only when the tab first opens.
+      stopPreview();
+      $('homeRows').classList.add('hidden');
+      $('gridWrap').classList.add('hidden');
+      $('streamWrap').classList.add('hidden');
+      $('radioWrap').classList.add('hidden');
+      $('emptyState').classList.add('hidden');
+      $('podcastWrap').classList.remove('hidden');
+      P.query = '';
+      renderPodcastCats();
+      await loadPodcasts(false);
     } else if (tab === 'home') {
       renderHome();
       // warm movies+series in background, then refresh rows once
@@ -1382,6 +1398,11 @@ document.querySelectorAll('.mainTab').forEach(b =>
 $('btnMore').addEventListener('click', appendGridPage);
 $('btnRefresh').addEventListener('click', async () => {
   if (S.tab === 'radio') { loadRadio(true); return; }
+  if (S.tab === 'podcasts') {
+    if (P.detailShow) openPodcastShow(P.detailShow, true);
+    else loadPodcasts(true);
+    return;
+  }
   if (S.mode === 'm3u') {
     try { await m3uLogin(S.m3uUrl); toast('Playlist refreshed'); switchTab(S.tab); }
     catch (err) { setStatus('Refresh failed: ' + err.message); }
@@ -1393,6 +1414,7 @@ $('btnRefresh').addEventListener('click', async () => {
 });
 $('btnLogout').addEventListener('click', () => {
   stopRadio();
+  setSleep({ mode: 'off' }, true);
   store.del('login');
   S.items = { live: [], movies: [], series: [] };
   S.cats = { live: [], movies: [], series: [] };
@@ -1409,6 +1431,13 @@ $('searchInput').addEventListener('input', (e) => {
       // Search stays inside the picked radio category (Egypt by default).
       R.query = e.target.value.trim();
       loadRadio(false);
+      return;
+    }
+    if (S.tab === 'podcasts') {
+      // Search podcasts by name (iTunes, Egypt storefront).
+      P.query = e.target.value.trim();
+      renderPodcastCats();
+      loadPodcasts(false);
       return;
     }
     S.query = e.target.value.trim();
@@ -1826,11 +1855,14 @@ async function loadMoreRadio() {
 // CORS), with a renderer-side 12s cap so a hung mirror fails over fast
 // instead of waiting out the main process's 60s catalog timeout.
 function radioFetchJson(url) {
+  let timer = null;
   return Promise.race([
     fetchJson(url),
-    new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('radio-timeout')), 12000))
-  ]);
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('radio-timeout')), 12000);
+      if (timer && timer.unref) timer.unref();
+    })
+  ]).finally(() => clearTimeout(timer));
 }
 
 function renderRadio() {
@@ -1908,6 +1940,12 @@ function playRadio(st, list) {
   if (!st || !st.url) return;
   stopPreview();
   if (!video.paused) video.pause(); // never two audios at once
+  if (P.currentEp) { // switching from a podcast episode: keep its place
+    savePodcastProgress(false);
+    P.currentShow = null; P.currentEp = null; P.epList = [];
+    clearTimeout(P.watchdog);
+    paintEpisodeRows();
+  }
   R.current = st;
   R.list = (list && list.length) ? list.slice() : [st];
   R.failed = false;
@@ -1915,7 +1953,7 @@ function playRadio(st, list) {
   radioAudio.pause();
   radioAudio.removeAttribute('src');
   radioAudio.load();
-  radioAudio.volume = R.volume / 100;
+  applyAudioVolume();
   if (st.hls && window.Hls && Hls.isSupported()) {
     R.hls = new Hls({ enableWorker: true, maxBufferLength: 30 });
     R.hls.loadSource(st.url);
@@ -1936,11 +1974,13 @@ function playRadio(st, list) {
   R.watchdog = setTimeout(() => {
     if (R.current === st && radioAudio.paused) radioFailed();
   }, 20000);
+  if (R.watchdog && R.watchdog.unref) R.watchdog.unref();
   // Count the play for the community ranking; fire-and-forget.
   try { fetchText(RC.clickUrl(R.mirror, st.uuid)).catch(() => {}); } catch (_) {}
   setRadioMediaSession(st);
 }
 function toggleRadio() {
+  if (P.currentEp) { togglePodcast(); return; }
   if (!R.current) return;
   if (radioAudio.paused) {
     if (R.failed || (!radioAudio.src && !R.hls)) { playRadio(R.current, R.list); return; }
@@ -1953,18 +1993,28 @@ function toggleRadio() {
   }
 }
 function pauseRadioForVideo() {
+  if (P.currentEp && !radioAudio.paused) {
+    savePodcastProgress(false);
+    radioAudio.pause();
+  }
   if (R.current && !radioAudio.paused) radioAudio.pause();
 }
 function stopRadio() {
   clearTimeout(R.watchdog);
+  clearTimeout(P.watchdog);
+  if (P.currentEp) savePodcastProgress(false);
+  if (SLEEP.plan.mode === 'episode') setSleep({ mode: 'off' }, true);
   stopRadioHls();
   try { radioAudio.pause(); radioAudio.removeAttribute('src'); radioAudio.load(); } catch (_) {}
   R.current = null; R.list = []; R.failed = false;
+  P.currentShow = null; P.currentEp = null; P.epList = []; P.failed = false;
+  paintEpisodeRows();
   $('radioBar').classList.add('hidden');
   document.body.classList.remove('radioOn');
   if (S.tab === 'radio') paintRadioCards();
 }
 function stepRadio(delta) {
+  if (P.currentEp) { stepPodcast(delta); return; }
   if (!R.current || !R.list.length) return;
   const i = R.list.findIndex((st) => st.uuid === R.current.uuid);
   const next = R.list[((i < 0 ? 0 : i + delta) % R.list.length + R.list.length) % R.list.length];
@@ -1980,8 +2030,13 @@ function radioFailed() {
   if (S.tab === 'radio') paintRadioCards();
 }
 function paintRadioBar(state) {
+  if (P.currentEp) { paintPodcastBar(state); return; }
   const st = R.current;
   if (!st) return;
+  $('podcastSeekRow').classList.add('hidden');
+  document.querySelectorAll('.podcastOnly')
+    .forEach((b) => b.classList.add('hidden'));
+  $('radioFav').title = 'Favorite / مفضلة';
   $('radioBarName').textContent = st.name;
   $('radioBarMeta').textContent = state === 'loading'
     ? 'بيفتح… / Loading…'
@@ -2023,28 +2078,36 @@ function setRadioMediaSession(st) {
 }
 radioAudio.addEventListener('playing', () => {
   clearTimeout(R.watchdog); R.failed = false;
+  clearTimeout(P.watchdog); P.failed = false;
   paintRadioBar();
   if (S.tab === 'radio') paintRadioCards();
+  paintEpisodeRows();
 });
 radioAudio.addEventListener('pause', () => {
+  if (P.currentEp && !radioAudio.ended) savePodcastProgress(false);
   paintRadioBar();
   if (S.tab === 'radio') paintRadioCards();
+  paintEpisodeRows();
 });
 radioAudio.addEventListener('error', () => {
-  if (R.current && (radioAudio.src || R.hls)) radioFailed();
+  if (P.currentEp && radioAudio.src) podcastFailed();
+  else if (R.current && (radioAudio.src || R.hls)) radioFailed();
 });
 $('radioPlayPause').addEventListener('click', toggleRadio);
 $('radioPrev').addEventListener('click', () => stepRadio(-1));
 $('radioNext').addEventListener('click', () => stepRadio(1));
 $('radioStop').addEventListener('click', stopRadio);
-$('radioFav').addEventListener('click', () => { if (R.current) toggleRadioFav(R.current); });
+$('radioFav').addEventListener('click', () => {
+  if (P.currentShow) toggleSubscribe(P.currentShow);
+  else if (R.current) toggleRadioFav(R.current);
+});
 $('radioMute').addEventListener('click', () => {
   radioAudio.muted = !radioAudio.muted;
   paintRadioBar();
 });
 $('radioVolume').addEventListener('input', (e) => {
   R.volume = Number(e.target.value);
-  radioAudio.volume = R.volume / 100;
+  applyAudioVolume();
   radioAudio.muted = R.volume === 0;
   store.set('radioVolume', R.volume);
   paintRange(e.target);
@@ -2058,6 +2121,943 @@ $('setClearRadioFav').addEventListener('click', () => {
   if (S.tab === 'radio') loadRadio(false);
   toast('Cleared / اتمسح');
 });
+
+
+// ---------- Podcasts & audio stories (3.9.7) ------------------------------
+// Discovery: Apple's free iTunes Search API (Arabic/stories first, Egypt
+// storefront). Episodes: the publisher's own public RSS feed. Playback
+// reuses the SAME <audio> element + Player-A glass bar as Radio (seek,
+// ±15/30s, speed and smart-sleep controls appear in podcast mode only),
+// so there is never two audios at once and Radio is untouched in its mode.
+// Subscriptions, resume positions, teams and alert state are localStorage
+// on this POD only. Nothing loads until the tab is opened; shelves cache
+// 30 min, feeds 15 min.
+const POD = window.TunaPodcastCore || null;
+const AC = window.TunaAlertsCore || null;
+const P = {
+  category: 'stories', query: '', shows: [], cache: new Map(), feeds: new Map(),
+  loading: false, reqSeq: 0,
+  detailShow: null, episodes: [], epShown: 0,
+  currentShow: null, currentEp: null, epList: [],
+  speed: Number(store.get('podcastSpeed', 1)) || 1,
+  watchdog: null, failed: false, lastSave: 0, seeking: false,
+  pendingResume: 0, pendingGuid: ''
+};
+let podcastSubs = (store.get('podcastSubs', []) || [])
+  .filter((s) => s && s.id && s.feedUrl);
+let podcastProgress = store.get('podcastProgress', {}) || {};
+const ALERT = {
+  settings: Object.assign({ episodes: true, lead: 30 },
+    store.get('alertSettings', {})),
+  teams: (store.get('followedTeams', []) || [])
+    .filter((t) => t && t.id && t.name),
+  notified: store.get('notifiedAlerts', []) || [],
+  nextMatches: store.get('teamNextMatches', {}),
+  checking: false, lastPodCheck: 0, lastMatchCheck: 0
+};
+if ([0, 15, 30, 60].indexOf(Number(ALERT.settings.lead)) < 0)
+  ALERT.settings.lead = 30;
+else ALERT.settings.lead = Number(ALERT.settings.lead);
+ALERT.settings.episodes = ALERT.settings.episodes !== false;
+const PODCAST_CACHE_MS = 30 * 60 * 1000;
+const FEED_CACHE_MS = 15 * 60 * 1000;
+const EP_PAGE = 40;
+
+function podcastStatus(msg, isError) {
+  const el = $('podcastStatus');
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+  el.classList.toggle('streamError', !!isError);
+}
+function fetchTextT(url, ms) {
+  let timer = null;
+  return Promise.race([
+    fetchText(url),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('timeout')), ms || 20000);
+      if (timer && timer.unref) timer.unref();
+    })
+  ]).finally(() => clearTimeout(timer));
+}
+function saveSubs() { store.set('podcastSubs', podcastSubs); }
+function saveProgress() { store.set('podcastProgress', podcastProgress); }
+function saveAlertState() {
+  store.set('alertSettings', ALERT.settings);
+  store.set('followedTeams', ALERT.teams);
+  store.set('notifiedAlerts', ALERT.notified);
+  store.set('teamNextMatches', ALERT.nextMatches);
+}
+
+function renderPodcastCats() {
+  const wrap = $('podcastCats');
+  wrap.innerHTML = '';
+  if (!POD) return;
+  POD.CATEGORIES.forEach((c) => {
+    const b = document.createElement('button');
+    b.className = 'radioCat' + (P.category === c.id && !P.query ? ' active' : '');
+    b.textContent = c.label;
+    b.addEventListener('click', () => {
+      P.category = c.id; P.query = ''; $('searchInput').value = '';
+      closePodcastDetail();
+      renderPodcastCats();
+      loadPodcasts(false);
+      $('content').scrollTop = 0;
+    });
+    wrap.appendChild(b);
+  });
+}
+
+async function loadPodcasts(force) {
+  if (!POD) {
+    podcastStatus('البودكاست مش متاح في النسخة دي / Podcasts unavailable in this build.', true);
+    return;
+  }
+  closePodcastDetail();
+  if (P.category === 'subscribed' && !P.query) {
+    // Local only: instant, works offline.
+    P.shows = podcastSubs.slice();
+    podcastStatus(P.shows.length ? '' :
+      'لسه مشتركتش في أي برنامج — دوس 🔔 على أي برنامج وهيتحفظ هنا وتوصلك تنبيهات حلقاته الجديدة / No subscriptions yet — tap 🔔 on any show.');
+    renderPodcasts();
+    return;
+  }
+  const key = P.category + '|' + norm(P.query);
+  const hit = P.cache.get(key);
+  if (!force && hit && Date.now() - hit.ts < PODCAST_CACHE_MS) {
+    P.shows = hit.shows;
+    podcastStatus(P.shows.length ? '' : podcastEmptyText());
+    renderPodcasts();
+    return;
+  }
+  const seq = ++P.reqSeq;
+  P.loading = true;
+  podcastStatus('بيجيب البرامج… / Loading shows…');
+  try {
+    const page = await POD.fetchShows(radioFetchJson, {
+      category: P.category, query: P.query, limit: POD.PAGE_SIZE
+    });
+    if (seq !== P.reqSeq) return;
+    P.shows = page.shows;
+    P.cache.set(key, { shows: P.shows, ts: Date.now() });
+    podcastStatus(P.shows.length ? '' : podcastEmptyText());
+    renderPodcasts();
+  } catch (_) {
+    if (seq !== P.reqSeq) return;
+    podcastStatus('معرفناش نوصل لدليل البودكاست — اتأكد من النت ودوس ↻ / Could not reach the podcast directory — check your connection and press ↻.', true);
+    if (!P.shows.length) renderPodcasts();
+  } finally {
+    if (seq === P.reqSeq) P.loading = false;
+  }
+}
+function podcastEmptyText() {
+  return P.query
+    ? 'مفيش برنامج بالاسم ده — جرّب كلمة تانية / No show by that name — try another word.'
+    : 'مفيش برامج هنا دلوقتي — جرّب تصنيف تاني / Nothing here right now — try another category.';
+}
+
+function renderPodcasts() {
+  const grid = $('podcastGrid');
+  grid.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  P.shows.forEach((show) => frag.appendChild(podcastCardEl(show)));
+  grid.appendChild(frag);
+}
+function podcastCardEl(show) {
+  const card = document.createElement('div');
+  card.className = 'podcastCard';
+  const main = document.createElement('button');
+  main.className = 'podcastCardMain';
+  main.title = show.title;
+  main.innerHTML =
+    '<span class="radioThumb"><span class="radioThumbFallback">🎙️</span>' +
+      posterImgHtml(show.artwork) +
+      '<span class="quickPlay">▶</span></span>' +
+    '<span class="cardTitle" dir="auto">' + esc(show.title) + '</span>' +
+    '<span class="cardMeta" dir="auto">' + esc(POD.showMeta(show)) + '</span>';
+  main.addEventListener('click', () => openPodcastShow(show));
+  const sub = document.createElement('button');
+  const on = POD.isSubscribed(podcastSubs, show.id);
+  sub.className = 'podcastSubBtnCard' + (on ? ' on' : '');
+  sub.dataset.podcastSub = show.id;
+  sub.textContent = on ? '✓ مشترك' : '🔔 اشترك';
+  sub.title = on ? 'مشترك — دوس للإلغاء / Subscribed' : 'اشترك وتنبيهات الحلقات الجديدة / Subscribe';
+  sub.addEventListener('click', (e) => { e.stopPropagation(); toggleSubscribe(show); });
+  card.appendChild(main);
+  card.appendChild(sub);
+  return card;
+}
+function paintSubscribeButtons() {
+  document.querySelectorAll('[data-podcast-sub]').forEach((b) => {
+    const on = POD.isSubscribed(podcastSubs, b.dataset.podcastSub);
+    b.textContent = on ? '✓ مشترك' : '🔔 اشترك';
+    b.classList.toggle('on', on);
+  });
+  if (P.detailShow) {
+    const on = POD.isSubscribed(podcastSubs, P.detailShow.id);
+    $('podcastSubscribe').textContent = on
+      ? '✓ مشترك — إلغاء الاشتراك / Subscribed'
+      : '🔔 اشترك / Subscribe';
+  }
+  if (P.currentShow) paintPodcastBar();
+}
+
+function toggleSubscribe(show) {
+  if (!POD || !show) return;
+  // Watermark from already-loaded episodes so the backlog never notifies.
+  let watermark = null;
+  const cached = P.feeds.get(show.feedUrl);
+  if (cached && cached.episodes.length) watermark = POD.watermarkOf(cached.episodes);
+  else if (P.detailShow && P.detailShow.id === show.id && P.episodes.length)
+    watermark = POD.watermarkOf(P.episodes);
+  const r = POD.toggleSubscription(podcastSubs, show, watermark);
+  podcastSubs = r.list;
+  saveSubs();
+  toast(r.added
+    ? '🔔 اشتركت في «' + show.title + '» — هننبهك بالحلقات الجديدة'
+    : 'اتلغى الاشتراك في «' + show.title + '»');
+  paintSubscribeButtons();
+  if (P.category === 'subscribed' && S.tab === 'podcasts' && !P.detailShow)
+    loadPodcasts(false);
+  if (r.added && !watermark) {
+    // One light feed read to set the seen-watermark; failure just means
+    // the first background check sets it instead (still no backlog spam).
+    fetchFeed(show).then((feed) => {
+      const sub = podcastSubs.find((s) => s.id === show.id);
+      if (sub && !sub.lastGuid && feed.episodes.length) {
+        const w = POD.watermarkOf(feed.episodes);
+        sub.lastGuid = w.guid; sub.lastPubTs = w.pubTs;
+        saveSubs();
+      }
+    }).catch(() => {});
+  }
+}
+
+// --- show detail + episodes ---------------------------------------------
+async function fetchFeed(show, force) {
+  const hit = P.feeds.get(show.feedUrl);
+  if (!force && hit && Date.now() - hit.ts < FEED_CACHE_MS) return hit;
+  const xml = await fetchTextT(show.feedUrl, 20000);
+  const parsed = POD.parseFeed(xml, { limit: POD.MAX_EPISODES });
+  const entry = { title: parsed.title, artwork: parsed.artwork,
+                  episodes: parsed.episodes, ts: Date.now() };
+  P.feeds.set(show.feedUrl, entry);
+  return entry;
+}
+async function openPodcastShow(show, force) {
+  if (!POD || !show) return;
+  P.detailShow = show;
+  P.episodes = []; P.epShown = 0;
+  $('podcastGrid').classList.add('hidden');
+  $('podcastDetail').classList.remove('hidden');
+  $('podcastShowTitle').textContent = show.title;
+  $('podcastShowMeta').textContent = POD.showMeta(show);
+  $('podcastHeadImg').innerHTML = posterImgHtml(show.artwork);
+  $('podcastEpisodeList').innerHTML = '';
+  $('btnEpisodesMore').classList.add('hidden');
+  paintSubscribeButtons();
+  renderSleepPanel();
+  podcastStatus('بيجيب الحلقات… / Loading episodes…');
+  $('content').scrollTop = 0;
+  try {
+    const feed = await fetchFeed(show, force);
+    if (P.detailShow !== show) return;
+    P.episodes = feed.episodes;
+    if (feed.artwork && !show.artwork) {
+      show.artwork = feed.artwork;
+      $('podcastHeadImg').innerHTML = posterImgHtml(show.artwork);
+    }
+    // Looking at the list = seen: advance the alert watermark.
+    const sub = podcastSubs.find((s) => s.id === show.id);
+    if (sub && feed.episodes.length) {
+      const w = POD.watermarkOf(feed.episodes);
+      sub.lastGuid = w.guid; sub.lastPubTs = w.pubTs;
+      saveSubs();
+    }
+    podcastStatus(feed.episodes.length ? '' :
+      'البرنامج ده معندوش حلقات صوتية في الـRSS بتاعه دلوقتي / No audio episodes in this feed right now.');
+    renderPodcastEpisodes(false);
+  } catch (_) {
+    if (P.detailShow !== show) return;
+    podcastStatus('معرفناش نجيب حلقات البرنامج ده — اتأكد من النت وجرّب تاني / Could not load this show\'s episodes — check your connection and retry.', true);
+  }
+}
+function closePodcastDetail() {
+  P.detailShow = null;
+  const d = $('podcastDetail');
+  if (d) d.classList.add('hidden');
+  const g = $('podcastGrid');
+  if (g) g.classList.remove('hidden');
+}
+$('podcastBack').addEventListener('click', () => {
+  closePodcastDetail();
+  podcastStatus('');
+  if (P.category === 'subscribed' && !P.query) loadPodcasts(false);
+  else renderPodcasts();
+});
+function epDateLabel(ep) {
+  if (!ep.pubTs) return '';
+  try {
+    return new Date(ep.pubTs).toLocaleDateString('ar-EG-u-nu-latn',
+      { day: 'numeric', month: 'short', year: 'numeric' });
+  } catch (_) { return new Date(ep.pubTs).toLocaleDateString('en-GB'); }
+}
+function renderPodcastEpisodes(append) {
+  const list = $('podcastEpisodeList');
+  if (!append) { list.innerHTML = ''; P.epShown = 0; }
+  const end = Math.min(P.epShown + EP_PAGE, P.episodes.length);
+  const frag = document.createDocumentFragment();
+  for (let i = P.epShown; i < end; i++)
+    frag.appendChild(episodeRowEl(P.detailShow, P.episodes[i], P.episodes));
+  list.appendChild(frag);
+  P.epShown = end;
+  $('btnEpisodesMore').classList.toggle('hidden', P.epShown >= P.episodes.length);
+}
+$('btnEpisodesMore').addEventListener('click', () => renderPodcastEpisodes(true));
+function episodeRowEl(show, ep, epList) {
+  const key = POD.episodeKey(show.id, ep);
+  const prog = podcastProgress[key];
+  const resume = POD.resumePos(podcastProgress, key);
+  const isCurrent = P.currentEp && P.currentShow &&
+    P.currentShow.id === show.id && P.currentEp.guid === ep.guid;
+  const row = document.createElement('button');
+  row.className = 'episodeRow' + (isCurrent ? ' current' : '');
+  row.dataset.epGuid = ep.guid;
+  const dur = ep.duration || (prog && prog.dur) || 0;
+  const pct = prog && prog.dur > 0 && !prog.finished
+    ? Math.min(100, Math.round(prog.pos / prog.dur * 100)) : 0;
+  row.innerHTML =
+    '<span class="episodePlay">' + (isCurrent && !radioAudio.paused ? '⏸' : '▶') + '</span>' +
+    '<span class="episodeBody">' +
+      '<span class="episodeTitle" dir="auto">' + esc(ep.title) + '</span>' +
+      (ep.description
+        ? '<span class="episodeDesc" dir="auto">' + esc(ep.description) + '</span>' : '') +
+      '<span class="episodeMeta">' + esc([epDateLabel(ep),
+          dur ? fmtTime(dur) : ''].filter(Boolean).join(' · ')) +
+        (prog && prog.finished ? ' · <span class="epDone">✓ سمعتها / Played</span>'
+          : resume ? ' · <span class="epResume">▶ كمّل من ' + fmtTime(resume) + '</span>'
+          : '') + '</span>' +
+      (pct ? '<span class="episodeProgress"><span class="episodeProgressFill" style="width:' +
+        pct + '%"></span></span>' : '') +
+    '</span>';
+  row.addEventListener('click', () => {
+    if (isCurrent) togglePodcast();
+    else playPodcast(show, ep, epList);
+  });
+  return row;
+}
+function paintEpisodeRows() {
+  if (!P.detailShow || $('podcastDetail').classList.contains('hidden')) return;
+  document.querySelectorAll('.episodeRow').forEach((row) => {
+    const isCurrent = P.currentEp && P.currentShow &&
+      P.currentShow.id === P.detailShow.id &&
+      row.dataset.epGuid === P.currentEp.guid;
+    row.classList.toggle('current', !!isCurrent);
+    const icon = row.querySelector('.episodePlay');
+    if (icon) icon.textContent = isCurrent && !radioAudio.paused ? '⏸' : '▶';
+  });
+}
+$('podcastSubscribe').addEventListener('click', () => {
+  if (P.detailShow) toggleSubscribe(P.detailShow);
+});
+
+// --- podcast playback (shared audio element + Player-A bar) -------------
+function savePodcastProgress(finished) {
+  if (!POD || !P.currentShow || !P.currentEp) return;
+  const key = POD.episodeKey(P.currentShow.id, P.currentEp);
+  podcastProgress = POD.recordProgress(podcastProgress, key, {
+    pos: radioAudio.currentTime || 0,
+    dur: isFinite(radioAudio.duration) ? radioAudio.duration
+      : (P.currentEp.duration || 0),
+    finished: !!finished,
+    showId: P.currentShow.id, title: P.currentEp.title
+  });
+  saveProgress();
+}
+function playPodcast(show, ep, epList) {
+  if (!show || !ep || !ep.url) return;
+  stopPreview();
+  if (!video.paused) video.pause(); // never two audios at once
+  if (P.currentEp && (P.currentEp.guid !== ep.guid ||
+      !P.currentShow || P.currentShow.id !== show.id))
+    savePodcastProgress(false);
+  stopRadioHls();
+  clearTimeout(R.watchdog);
+  R.current = null; R.list = []; R.failed = false;
+  P.currentShow = show; P.currentEp = ep;
+  P.epList = (epList && epList.length) ? epList.slice() : [ep];
+  P.failed = false;
+  const key = POD.episodeKey(show.id, ep);
+  P.pendingResume = POD.resumePos(podcastProgress, key);
+  P.pendingGuid = ep.guid;
+  radioAudio.pause();
+  radioAudio.removeAttribute('src');
+  radioAudio.load();
+  radioAudio.src = ep.url;
+  radioAudio.playbackRate = P.speed;
+  applyAudioVolume();
+  $('radioBar').classList.remove('hidden');
+  document.body.classList.add('radioOn');
+  paintPodcastBar('loading');
+  paintEpisodeRows();
+  if (S.tab === 'radio') paintRadioCards();
+  const p = radioAudio.play();
+  if (p && p.catch) p.catch(() => { if (P.currentEp === ep) paintPodcastBar(); });
+  clearTimeout(P.watchdog);
+  P.watchdog = setTimeout(() => {
+    if (P.currentEp === ep && radioAudio.paused && radioAudio.readyState < 3)
+      podcastFailed();
+  }, 25000);
+  if (P.watchdog && P.watchdog.unref) P.watchdog.unref();
+  setPodcastMediaSession(show, ep);
+}
+function togglePodcast() {
+  if (!P.currentEp) return;
+  if (radioAudio.paused) {
+    if (P.failed || !radioAudio.src) {
+      playPodcast(P.currentShow, P.currentEp, P.epList); return;
+    }
+    if (!video.paused) video.pause();
+    paintPodcastBar('loading');
+    const p = radioAudio.play();
+    if (p && p.catch) p.catch(() => paintPodcastBar());
+  } else {
+    radioAudio.pause(); // pause handler saves the resume position
+  }
+}
+// Feed order is newest-first: the NEXT episode chronologically is the
+// one ABOVE in the list (index-1) — story series play in order.
+function stepPodcast(delta) {
+  if (!P.currentEp || !P.epList.length) return;
+  const i = P.epList.findIndex((e) => e.guid === P.currentEp.guid);
+  const next = P.epList[i - delta];
+  if (next) playPodcast(P.currentShow, next, P.epList);
+  else toast(delta > 0 ? 'دي أحدث حلقة / This is the newest episode'
+                       : 'دي أول حلقة / This is the first episode');
+}
+function podcastFailed() {
+  if (!P.currentEp) return;
+  clearTimeout(P.watchdog);
+  P.failed = true;
+  savePodcastProgress(false);
+  try { radioAudio.pause(); } catch (_) {}
+  paintPodcastBar('error');
+  toast('الحلقة دي مش بترد دلوقتي — دوس ▶ تاني أو اختار حلقة غيرها / This episode is not responding — press ▶ to retry or pick another.');
+  paintEpisodeRows();
+}
+function paintPodcastBar(state) {
+  const show = P.currentShow, ep = P.currentEp;
+  if (!show || !ep) return;
+  $('podcastSeekRow').classList.remove('hidden');
+  document.querySelectorAll('.podcastOnly')
+    .forEach((b) => b.classList.remove('hidden'));
+  $('radioBarName').textContent = ep.title;
+  $('radioBarMeta').textContent = state === 'loading'
+    ? 'بيفتح… / Loading…'
+    : state === 'error'
+      ? 'مش بترد — ▶ للمحاولة تاني / Not responding — ▶ to retry'
+      : '🎙️ ' + show.title;
+  const img = $('radioBarImg');
+  const art = ep.artwork || show.artwork || '';
+  const src = art ? posterSrc(art) : '';
+  if (img.dataset.src !== src) {
+    img.dataset.src = src;
+    img.style.visibility = src ? '' : 'hidden';
+    img.onerror = () => { img.style.visibility = 'hidden'; };
+    img.onload = () => { img.style.visibility = ''; };
+    img.src = src;
+  }
+  $('radioPlayPause').textContent = radioAudio.paused ? '▶' : '⏸';
+  $('radioBar').classList.toggle('playing', !radioAudio.paused);
+  const sub = POD.isSubscribed(podcastSubs, show.id);
+  $('radioFav').textContent = sub ? '★' : '☆';
+  $('radioFav').classList.toggle('on', sub);
+  $('radioFav').title = sub ? 'مشترك / Subscribed' : 'اشترك / Subscribe';
+  $('radioMute').textContent = radioAudio.muted || R.volume === 0 ? '🔇' : '🔊';
+  const vol = $('radioVolume');
+  vol.value = R.volume; paintRange(vol);
+  $('podcastSpeed').textContent = P.speed + '×';
+  paintSleepButtons();
+  paintPodcastSeek();
+}
+function paintPodcastSeek() {
+  if (!P.currentEp) return;
+  const d = radioAudio.duration, t = radioAudio.currentTime || 0;
+  const known = isFinite(d) && d > 0;
+  $('podcastTime').textContent = fmtTime(t);
+  $('podcastRemain').textContent = known ? '-' + fmtTime(Math.max(0, d - t)) : '';
+  if (known && !P.seeking) $('podcastSeek').value = Math.round(t / d * 1000);
+  paintRange($('podcastSeek'));
+}
+function setPodcastMediaSession(show, ep) {
+  try {
+    if (!navigator.mediaSession || typeof MediaMetadata === 'undefined') return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: ep.title, artist: show.title, album: 'TunaTv Podcasts',
+      artwork: (ep.artwork || show.artwork)
+        ? [{ src: ep.artwork || show.artwork }] : []
+    });
+    navigator.mediaSession.setActionHandler('play', togglePodcast);
+    navigator.mediaSession.setActionHandler('pause', togglePodcast);
+    navigator.mediaSession.setActionHandler('previoustrack', () => stepPodcast(-1));
+    navigator.mediaSession.setActionHandler('nexttrack', () => stepPodcast(1));
+    navigator.mediaSession.setActionHandler('seekbackward', () => seekPodcastBy(-15));
+    navigator.mediaSession.setActionHandler('seekforward', () => seekPodcastBy(30));
+    navigator.mediaSession.setActionHandler('stop', stopRadio);
+  } catch (_) {}
+}
+function seekPodcastBy(delta) {
+  if (!P.currentEp) return;
+  const d = radioAudio.duration;
+  let t = (radioAudio.currentTime || 0) + delta;
+  t = Math.max(0, isFinite(d) && d > 0 ? Math.min(d - 1, t) : t);
+  try { radioAudio.currentTime = t; } catch (_) {}
+  paintPodcastSeek();
+}
+$('podcastBack15').addEventListener('click', () => seekPodcastBy(-15));
+$('podcastFwd30').addEventListener('click', () => seekPodcastBy(30));
+$('podcastSpeed').addEventListener('click', () => {
+  const steps = [1, 1.25, 1.5, 2, 0.75];
+  P.speed = steps[(steps.indexOf(P.speed) + 1) % steps.length];
+  store.set('podcastSpeed', P.speed);
+  radioAudio.playbackRate = P.speed;
+  $('podcastSpeed').textContent = P.speed + '×';
+  toast('السرعة / Speed: ' + P.speed + '×');
+});
+$('podcastSeek').addEventListener('input', (e) => {
+  P.seeking = true;
+  const d = radioAudio.duration;
+  if (isFinite(d) && d > 0)
+    $('podcastTime').textContent = fmtTime(Number(e.target.value) / 1000 * d);
+  paintRange(e.target);
+});
+$('podcastSeek').addEventListener('change', (e) => {
+  const d = radioAudio.duration;
+  if (isFinite(d) && d > 0) {
+    try { radioAudio.currentTime = Number(e.target.value) / 1000 * d; } catch (_) {}
+    savePodcastProgress(false);
+  }
+  P.seeking = false;
+  paintPodcastSeek();
+});
+radioAudio.addEventListener('loadedmetadata', () => {
+  if (!P.currentEp) return;
+  if (P.pendingResume > 0 && P.pendingGuid === P.currentEp.guid) {
+    try {
+      radioAudio.currentTime = P.pendingResume;
+      toast('▶ كمّلنا من ' + fmtTime(P.pendingResume) + ' / Resumed');
+    } catch (_) {}
+  }
+  P.pendingResume = 0; P.pendingGuid = '';
+  paintPodcastSeek();
+});
+radioAudio.addEventListener('timeupdate', () => {
+  if (!P.currentEp) return;
+  paintPodcastSeek();
+  if (Date.now() - P.lastSave > 5000) {
+    P.lastSave = Date.now();
+    savePodcastProgress(false);
+  }
+});
+radioAudio.addEventListener('ended', () => {
+  if (!P.currentEp) return;
+  savePodcastProgress(true);
+  paintEpisodeRows();
+  if (SLEEP.plan.mode === 'episode') {
+    doSleepStop('💤 خلصت الحلقة — نوم هادي / Episode finished — sleep well');
+    return;
+  }
+  const i = P.epList.findIndex((e) => e.guid === P.currentEp.guid);
+  const next = P.epList[i - 1]; // next chronologically (newer in feed)
+  if (next) {
+    toast('▶ الحلقة اللي بعدها / Next episode');
+    playPodcast(P.currentShow, next, P.epList);
+  } else {
+    paintPodcastBar();
+    toast('خلصت أحدث حلقة / That was the newest episode');
+  }
+});
+if (window.addEventListener)
+  window.addEventListener('beforeunload', () => savePodcastProgress(false));
+
+// ---------- Smart sleep (3.9.7): episode / minutes / clock, with fade ---
+// One manager for podcast + radio + internal video. Volume fades over
+// the last 30s (alerts-core fadeFactor); the user's own volume setting
+// is never overwritten — the fade is a multiplier on top of it.
+const SLEEP = {
+  plan: { mode: 'off', minutes: 30, clock: '' },
+  deadline: 0, timer: null, fade: 1, videoBase: null
+};
+function applyAudioVolume() {
+  radioAudio.volume = Math.max(0, Math.min(1, (R.volume / 100) * SLEEP.fade));
+}
+function applyVideoVolume() {
+  if (SLEEP.videoBase == null) return;
+  video.volume = Math.max(0, Math.min(1, SLEEP.videoBase * SLEEP.fade));
+}
+function setSleep(plan, quiet) {
+  if (!AC) return; // alerts-core always ships; guard keeps boot resilient
+  SLEEP.plan = AC.normalizeSleepPlan(plan);
+  SLEEP.deadline = AC.sleepDeadlineMs(SLEEP.plan, Date.now());
+  SLEEP.fade = 1;
+  applyAudioVolume(); applyVideoVolume(); // restore any previous fade first
+  clearInterval(SLEEP.timer); SLEEP.timer = null;
+  if (SLEEP.plan.mode !== 'off') {
+    SLEEP.videoBase = video.volume;
+    SLEEP.timer = setInterval(sleepTick, 500);
+    if (SLEEP.timer && SLEEP.timer.unref) SLEEP.timer.unref();
+    if (!quiet) toast(sleepToastText());
+  } else {
+    SLEEP.videoBase = null;
+    if (!quiet) toast('🌙 وضع النوم مقفول / Sleep timer off');
+  }
+  paintSleepButtons();
+  renderSleepPanel();
+}
+function sleepToastText() {
+  const p = SLEEP.plan;
+  if (p.mode === 'episode')
+    return '🌙 هنوقف بعد الحلقة دي، والصوت هيوطى بالتدريج في آخرها';
+  if (p.mode === 'minutes')
+    return '🌙 هنوقف بعد ' + p.minutes + ' دقيقة، والصوت هيوطى بالتدريج قبلها';
+  if (p.mode === 'clock')
+    return '🌙 هنوقف الساعة ' + p.clock + '، والصوت هيوطى بالتدريج قبلها';
+  return '';
+}
+function sleepRemainingMs() {
+  const p = SLEEP.plan;
+  if (p.mode === 'minutes' || p.mode === 'clock')
+    return SLEEP.deadline - Date.now();
+  if (p.mode === 'episode') {
+    if (P.currentEp && !radioAudio.paused &&
+        isFinite(radioAudio.duration) && radioAudio.duration > 0)
+      return (radioAudio.duration - radioAudio.currentTime) * 1000;
+    if (!video.paused && isFinite(video.duration) && video.duration > 0 &&
+        !(S.playCtx && S.playCtx.live))
+      return (video.duration - video.currentTime) * 1000;
+    return Infinity; // waiting for an episode to play
+  }
+  return Infinity;
+}
+function sleepTick() {
+  if (SLEEP.plan.mode === 'off') return;
+  const remaining = sleepRemainingMs();
+  if (remaining <= 0) {
+    doSleepStop('💤 وضع النوم — وقفنا التشغيل / Sleep timer — paused');
+    return;
+  }
+  const fade = AC.fadeFactor(remaining, AC.FADE_MS);
+  if (Math.abs(fade - SLEEP.fade) > 0.01) {
+    SLEEP.fade = fade;
+    applyAudioVolume(); applyVideoVolume();
+  }
+  paintSleepStatus();
+}
+function doSleepStop(msg) {
+  if (P.currentEp) savePodcastProgress(false);
+  try { radioAudio.pause(); } catch (_) {}
+  try { video.pause(); } catch (_) {}
+  SLEEP.plan = { mode: 'off', minutes: 30, clock: '' };
+  SLEEP.deadline = 0; SLEEP.fade = 1;
+  clearInterval(SLEEP.timer); SLEEP.timer = null;
+  applyAudioVolume(); applyVideoVolume();
+  SLEEP.videoBase = null;
+  if (msg) toast(msg);
+  paintSleepButtons();
+  renderSleepPanel();
+  if (P.currentEp) paintPodcastBar(); else if (R.current) paintRadioBar();
+}
+function paintSleepButtons() {
+  if (!AC) return;
+  const label = AC.sleepLabel(SLEEP.plan);
+  const bar = $('podcastSleepBar');
+  if (bar) {
+    bar.textContent = label;
+    bar.classList.toggle('armed', SLEEP.plan.mode !== 'off');
+  }
+  const detailBtn = $('podcastSleepBtn');
+  if (detailBtn) detailBtn.textContent =
+    SLEEP.plan.mode === 'off' ? '🌙 نوم ذكي' : label + ' — نوم ذكي';
+  const videoBtn = $('btnSleep');
+  if (videoBtn) videoBtn.textContent =
+    SLEEP.plan.mode === 'minutes' ? '🌙' + SLEEP.plan.minutes : label;
+}
+function paintSleepStatus() {
+  const el = $('sleepStatus');
+  if (!el || $('sleepPanel').classList.contains('hidden')) return;
+  if (SLEEP.plan.mode === 'off') { el.textContent = ''; return; }
+  const remaining = sleepRemainingMs();
+  el.textContent = sleepToastText() +
+    (isFinite(remaining) && remaining > 0
+      ? ' — فاضل ' + fmtTime(Math.ceil(remaining / 1000)) : '');
+}
+function renderSleepPanel() {
+  const wrap = $('sleepOptions');
+  if (!wrap || !AC) return;
+  const options = [
+    { label: 'مقفول / Off', plan: { mode: 'off' } },
+    { label: 'بعد الحلقة / End of episode', plan: { mode: 'episode' } },
+    { label: '15 دقيقة', plan: { mode: 'minutes', minutes: 15 } },
+    { label: '30 دقيقة', plan: { mode: 'minutes', minutes: 30 } },
+    { label: '45 دقيقة', plan: { mode: 'minutes', minutes: 45 } },
+    { label: '60 دقيقة', plan: { mode: 'minutes', minutes: 60 } }
+  ];
+  wrap.innerHTML = '';
+  options.forEach((o) => {
+    const b = document.createElement('button');
+    const active = SLEEP.plan.mode === o.plan.mode &&
+      (o.plan.mode !== 'minutes' || SLEEP.plan.minutes === o.plan.minutes);
+    b.className = 'chipBtn' + (active ? ' active' : '');
+    b.textContent = o.label;
+    b.addEventListener('click', () => setSleep(o.plan));
+    wrap.appendChild(b);
+  });
+  paintSleepStatus();
+}
+$('podcastSleepBtn').addEventListener('click', () => {
+  $('sleepPanel').classList.toggle('hidden');
+  renderSleepPanel();
+});
+$('sleepCustomApply').addEventListener('click', () => {
+  const mins = Math.max(1, Math.min(600,
+    parseInt($('sleepCustomMins').value, 10) || 20));
+  $('sleepCustomMins').value = mins;
+  setSleep({ mode: 'minutes', minutes: mins });
+});
+$('sleepClockApply').addEventListener('click', () => {
+  const clock = $('sleepClock').value;
+  if (!clock) { toast('اختار الساعة الأول / Pick a time first'); return; }
+  setSleep({ mode: 'clock', clock });
+});
+$('podcastSleepBar').addEventListener('click', () => {
+  // Quick cycle from the bar; clock/custom minutes live in the detail panel.
+  const cycle = [{ mode: 'off' }, { mode: 'episode' },
+    { mode: 'minutes', minutes: 15 }, { mode: 'minutes', minutes: 30 },
+    { mode: 'minutes', minutes: 45 }, { mode: 'minutes', minutes: 60 }];
+  const cur = cycle.findIndex((p) => p.mode === SLEEP.plan.mode &&
+    (p.mode !== 'minutes' || p.minutes === SLEEP.plan.minutes));
+  setSleep(cycle[(cur + 1) % cycle.length]);
+});
+
+// ---------- Notifications: new episodes + matches (3.9.7) ---------------
+// Light background check: first run 90s after opening (never slows the
+// start), then every 15 min; podcast feeds at most every 30 min, matches
+// every 15 min, always sequential, and only when the user actually
+// subscribed / followed something. Every alert fires exactly once
+// (alerts-core de-dupe keys, persisted).
+async function notifyUser(title, body, id) {
+  if (window.tunaBridge && tunaBridge.notify) {
+    try {
+      const r = await tunaBridge.notify({ title, body, id: id || '' });
+      if (r && r.ok) return true;
+    } catch (_) {}
+  }
+  toast(title + (body ? ' — ' + body : ''));
+  return false;
+}
+async function checkPodcastAlerts(force) {
+  if (!POD || !ALERT.settings.episodes || !podcastSubs.length) return;
+  if (!force && Date.now() - ALERT.lastPodCheck < 30 * 60 * 1000) return;
+  ALERT.lastPodCheck = Date.now();
+  let changed = false;
+  for (const sub of podcastSubs.slice(0, 50)) {
+    try {
+      const feed = await fetchFeed(sub, true);
+      if (!feed.episodes.length) continue;
+      if (!sub.lastGuid && !sub.lastPubTs) {
+        const w = POD.watermarkOf(feed.episodes);
+        sub.lastGuid = w.guid; sub.lastPubTs = w.pubTs;
+        changed = true;
+        continue; // backlog never notifies
+      }
+      const fresh = POD.newEpisodes(sub, feed.episodes);
+      if (fresh.length) {
+        const newest = fresh[0];
+        const key = AC.episodeAlertKey(sub.id, newest.guid);
+        if (!AC.hasNotified(ALERT.notified, key)) {
+          await notifyUser('🎙️ حلقة جديدة — ' + sub.title,
+            newest.title, 'podcast:' + sub.id);
+        }
+        fresh.forEach((ep) => {
+          ALERT.notified = AC.rememberNotified(
+            ALERT.notified, AC.episodeAlertKey(sub.id, ep.guid));
+        });
+        const w = POD.watermarkOf(feed.episodes);
+        sub.lastGuid = w.guid; sub.lastPubTs = w.pubTs;
+        changed = true;
+      }
+    } catch (_) { /* one dead feed never blocks the rest */ }
+  }
+  if (changed) { saveSubs(); saveAlertState(); }
+}
+async function checkMatchAlerts(force) {
+  if (!AC || !ALERT.settings.lead || !ALERT.teams.length) return;
+  if (!force && Date.now() - ALERT.lastMatchCheck < 15 * 60 * 1000) return;
+  ALERT.lastMatchCheck = Date.now();
+  let changed = false;
+  for (const team of ALERT.teams) {
+    try {
+      const data = await radioFetchJson(AC.teamNextEventsUrl(team.id));
+      const events = AC.normalizeEvents(data && data.events);
+      ALERT.nextMatches[team.id] = AC.nextMatch(events, Date.now());
+      changed = true;
+      const due = AC.dueMatchAlerts(events, Date.now(),
+        ALERT.settings.lead, ALERT.notified);
+      for (const ev of due) {
+        const mins = Math.max(0, Math.round((ev.ts - Date.now()) / 60000));
+        await notifyUser('⚽ ' + team.name + ' هيلعب ' +
+          (mins > 0 ? 'كمان ' + mins + ' دقيقة' : 'دلوقتي'),
+          ev.title + (ev.league ? ' · ' + ev.league : ''),
+          'match:' + team.id);
+        ALERT.notified = AC.rememberNotified(
+          ALERT.notified, AC.matchAlertKey(ev.id, ALERT.settings.lead));
+      }
+    } catch (_) { /* free API hiccup: try again next cycle */ }
+  }
+  if (changed) { saveAlertState(); renderMyTeams(); }
+}
+async function runAlertChecks(force) {
+  if (ALERT.checking) return;
+  ALERT.checking = true;
+  try {
+    await checkPodcastAlerts(force);
+    await checkMatchAlerts(force);
+  } finally { ALERT.checking = false; }
+}
+const alertFirstTimer = setTimeout(() => runAlertChecks(false), 90000);
+const alertTimer = setInterval(() => runAlertChecks(false), 15 * 60 * 1000);
+// unref is a no-op in Electron; it only keeps Node test processes exitable.
+[alertFirstTimer, alertTimer].forEach((t) => { if (t && t.unref) t.unref(); });
+if (window.tunaBridge && tunaBridge.onNotifyClick) {
+  tunaBridge.onNotifyClick((d) => {
+    const id = String((d && d.id) || '');
+    if (!S.mode) return; // not logged in: main already focused the window
+    if (id.startsWith('podcast:')) {
+      const sub = podcastSubs.find((s) => s.id === id.slice(8));
+      show('appView');
+      switchTab('podcasts').then(() => { if (sub) openPodcastShow(sub); });
+    } else if (id.startsWith('match:')) {
+      openSettings();
+    }
+  });
+}
+
+// --- Settings: notification toggles + my teams ---------------------------
+function teamStatus(msg, isError) {
+  const el = $('teamStatus');
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+  el.classList.toggle('streamError', !!isError);
+}
+function teamRowEl(team, actionLabel, onAction) {
+  const row = document.createElement('div');
+  row.className = 'teamRow';
+  const next = ALERT.nextMatches[team.id];
+  row.innerHTML =
+    '<span class="teamBadge">⚽' + posterImgHtml(team.badge) + '</span>' +
+    '<span class="teamBody"><span class="teamName" dir="auto">' +
+      esc(team.name) + '</span>' +
+      '<span class="cardMeta" dir="auto">' +
+        esc([team.league, team.country].filter(Boolean).join(' · ')) + '</span>' +
+      (next && actionLabel === 'remove'
+        ? '<span class="teamNext">الماتش الجاي: ' + esc(next.title) + ' — ' +
+          esc(new Date(next.ts).toLocaleString('ar-EG-u-nu-latn',
+            { weekday: 'short', day: 'numeric', month: 'short',
+              hour: 'numeric', minute: '2-digit' })) + '</span>'
+        : '') +
+    '</span>';
+  const btn = document.createElement('button');
+  btn.className = 'ghostBtn' + (actionLabel === 'remove' ? ' danger' : '');
+  btn.textContent = actionLabel === 'remove' ? 'شيل / Remove' : '🔔 تابع / Follow';
+  btn.addEventListener('click', onAction);
+  row.appendChild(btn);
+  return row;
+}
+function renderMyTeams() {
+  const wrap = $('myTeams');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  if (!ALERT.teams.length) {
+    wrap.innerHTML = '<p class="meta">لسه مفيش فرق متابَعة — دوّر على فريقك ودوس «تابع» وهننبهك قبل ماتشاته / No teams followed yet.</p>';
+    return;
+  }
+  ALERT.teams.forEach((team) => {
+    wrap.appendChild(teamRowEl(team, 'remove', () => {
+      const r = AC.toggleTeam(ALERT.teams, team);
+      ALERT.teams = r.list;
+      delete ALERT.nextMatches[team.id];
+      saveAlertState();
+      renderMyTeams();
+      toast('اتشال ' + team.name + ' من فرقك');
+    }));
+  });
+}
+async function searchTeams() {
+  const q = $('teamSearchInput').value.trim();
+  if (!q) { teamStatus('اكتب اسم الفريق الأول / Type a team name first', true); return; }
+  teamStatus('بيدوّر على الفرق… / Searching teams…');
+  $('teamResults').innerHTML = '';
+  try {
+    const data = await radioFetchJson(AC.teamSearchUrl(q));
+    const teams = AC.normalizeTeams(data && data.teams);
+    if (!teams.length) {
+      teamStatus('مفيش فريق بالاسم ده في TheSportsDB — جرّب الاسم بالإنجليزي (Al Ahly / Zamalek / Arsenal) / No team by that name — try the English name.', true);
+      return;
+    }
+    teamStatus('');
+    teams.forEach((team) => {
+      $('teamResults').appendChild(teamRowEl(team, 'follow', () => {
+        if (AC.isFollowed(ALERT.teams, team.id)) {
+          toast(team.name + ' في فرقك أصلاً ✓');
+          return;
+        }
+        const r = AC.toggleTeam(ALERT.teams, team);
+        ALERT.teams = r.list;
+        saveAlertState();
+        renderMyTeams();
+        toast('⚽ بتتابع ' + team.name + ' — هننبهك قبل الماتش بـ' +
+          (ALERT.settings.lead || 30) + ' دقيقة');
+        ALERT.lastMatchCheck = 0;
+        runAlertChecks(true);
+      }));
+    });
+  } catch (_) {
+    teamStatus('معرفناش نوصل لـTheSportsDB دلوقتي — اتأكد من النت وجرّب تاني / Could not reach TheSportsDB — check your connection and retry.', true);
+  }
+}
+$('teamSearchBtn').addEventListener('click', searchTeams);
+$('teamSearchInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); searchTeams(); }
+});
+$('setNotifyEpisodes').addEventListener('change', (e) => {
+  ALERT.settings.episodes = e.target.value === 'on';
+  saveAlertState();
+  toast(ALERT.settings.episodes
+    ? '🔔 تنبيهات الحلقات شغّالة' : 'تنبيهات الحلقات مقفولة');
+  if (ALERT.settings.episodes) { ALERT.lastPodCheck = 0; runAlertChecks(true); }
+});
+$('setNotifyLead').addEventListener('change', (e) => {
+  ALERT.settings.lead = Number(e.target.value) || 0;
+  saveAlertState();
+  toast(ALERT.settings.lead
+    ? '⚽ تنبيه الماتش قبلها بـ' + ALERT.settings.lead + ' دقيقة'
+    : 'تنبيهات الماتشات مقفولة');
+  if (ALERT.settings.lead) { ALERT.lastMatchCheck = 0; runAlertChecks(true); }
+});
+$('setNotifyTest').addEventListener('click', async () => {
+  const ok = await notifyUser('🔔 TunaTv',
+    'ده تنبيه تجريبي — التنبيهات شغّالة ✓ / Test notification', 'test');
+  if (ok) toast('اتبعت التنبيه التجريبي ✓');
+});
+$('setClearPodcast').addEventListener('click', () => {
+  if (!confirm('Clear podcast subscriptions and episode positions? / نمسح اشتراكات البودكاست ومواضع الحلقات؟')) return;
+  podcastSubs = []; podcastProgress = {};
+  ALERT.notified = ALERT.notified.filter((k) => !k.startsWith('ep|'));
+  saveSubs(); saveProgress(); saveAlertState();
+  paintSubscribeButtons();
+  if (S.tab === 'podcasts') loadPodcasts(false);
+  toast('Cleared / اتمسح');
+});
+
 
 // ---------- Live channel preview (conservative: one muted player) ----------
 // Fixed 16:9 box, object-fit:cover (no stretch). Starts only after the
@@ -2170,6 +3170,12 @@ function openSettings() {
   chipRow($('setOutfits'), OUTFITS, SETTINGS.outfit, (k) => {
     SETTINGS.outfit = k; saveSettings(); applyOutfit(); openSettings();
   });
+  $('setNotifyEpisodes').value = ALERT.settings.episodes ? 'on' : 'off';
+  $('setNotifyLead').value = String(ALERT.settings.lead || 0);
+  renderMyTeams();
+  if (ALERT.teams.length &&
+      Date.now() - ALERT.lastMatchCheck > 15 * 60 * 1000)
+    runAlertChecks(false); // refresh next-match lines, throttled inside
   show('settingsView');
 }
 $('btnSettings').addEventListener('click', openSettings);
@@ -2307,17 +3313,14 @@ setTimeout(() => checkForUpdates(false), 4000);
 
 
 
-// Sleep timer (parity with TV): cycles Off/15/30/45/60, pauses playback.
-let sleepTimer = null, sleepMins = 0;
+// Sleep timer (parity with TV): cycles Off/15/30/45/60 through the
+// smart-sleep manager (3.9.7), so the volume fades out gently instead
+// of cutting. End-of-episode / clock-time plans live in Podcasts.
 $('btnSleep').addEventListener('click', () => {
   const steps = [0, 15, 30, 45, 60];
-  sleepMins = steps[(steps.indexOf(sleepMins) + 1) % steps.length];
-  clearTimeout(sleepTimer);
-  $('btnSleep').textContent = sleepMins ? '🌙' + sleepMins : '🌙';
-  if (sleepMins) {
-    toast('Sleep timer: ' + sleepMins + ' min / مؤقت نوم');
-    sleepTimer = setTimeout(() => { video.pause(); toast('💤 Sleep timer — paused'); }, sleepMins * 60000);
-  } else toast('Sleep timer off');
+  const cur = SLEEP.plan.mode === 'minutes' ? SLEEP.plan.minutes : 0;
+  const next = steps[(steps.indexOf(cur) + 1) % steps.length];
+  setSleep(next ? { mode: 'minutes', minutes: next } : { mode: 'off' });
 });
 
 // ---------- boot: restore saved login ----------

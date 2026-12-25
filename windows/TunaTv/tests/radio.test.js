@@ -165,17 +165,17 @@ test('radio UI: sidebar tab, lazy load, Player-A bar, background playback', () =
   assert.ok(css.includes('var(--accent)'), 'radio uses the theme accent');
 });
 
-test('3.9.6: versions match everywhere; update/CW/categories untouched', () => {
+test('3.9.7: versions match everywhere; update/CW/categories untouched', () => {
   const pkg = JSON.parse(read('package.json'));
   const main = read('main.js');
   const preload = read('preload.js');
   const html = read('src/index.html');
   const app = read('src/app.js');
-  assert.equal(pkg.version, '3.9.6');
-  assert.equal(main.match(/const VERSION = '([^']+)'/)[1], '3.9.6');
-  assert.ok(preload.includes("version: '3.9.6'"));
-  assert.ok(!html.includes('3.9.5'));
-  assert.equal((html.match(/TunaTv 3\.9\.6/g) || []).length, 3);
+  assert.equal(pkg.version, '3.9.7');
+  assert.equal(main.match(/const VERSION = '([^']+)'/)[1], '3.9.7');
+  assert.ok(preload.includes("version: '3.9.7'"));
+  assert.ok(!html.includes('3.9.6'));
+  assert.equal((html.match(/TunaTv 3\.9\.7/g) || []).length, 3);
   assert.ok(pkg.build.files.includes('radio-core.js'),
     'radio-core must ship inside the exe');
   // Update mechanism: same manifest + hash gate + installer spawn.

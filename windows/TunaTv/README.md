@@ -41,7 +41,7 @@ subscription provides.
 - ملفات **MKV / AVI** غالباً **مش هتشتغل**: محرك Chromium اللي جوه التطبيق
   مش بيدعمها. التطبيق هيقولك كده بوضوح لو حصل. الحل: نسخة MP4/HLS من نفس
   العنوان، أو المشاهدة على نسخة التلفزيون. الـLive (HLS) والـMP4 بيشتغلوا تمام.
-- الترجمة العربي التلقائية ومزامنة التلفزيونين وتنبيهات الماتشات لسه في نسخة
+- الترجمة العربي التلقائية ومزامنة التلفزيونين لسه في نسخة
   التلفزيون بس؛ نسخة الويندوز دي هي الأساسيات كاملة.
 - جودة الصورة أصلية زي ما السيرفر بيبعتها، من غير أي معالجة.
 
@@ -70,8 +70,16 @@ subscription provides.
   Note: builds before 3.7 carry the old helper, so updating FROM them may
   still fail silently — install 3.7 manually once (download, replace the
   old exe file); every update after that uses the fail-safe path.
-- Auto Arabic subtitles, TV sync, and match alerts are TV-app features for now;
+- Auto Arabic subtitles and TV sync are TV-app features for now;
   this Windows build covers the full core.
+- **Radio (3.9.6)** from radio-browser.info and **Podcasts & audio stories
+  (3.9.7)**: Arabic/stories-first discovery via Apple's free iTunes Search
+  API, episodes streamed from each show's own public RSS feed (nothing
+  bundled), subscriptions with resume-where-you-left-off, smart sleep
+  (end of episode / minutes / clock time, with a volume fade), and Windows
+  notifications for new episodes and for matches of teams you follow
+  (fixtures from TheSportsDB's free tier — away fixtures may be missing
+  for some teams on the free key).
 - Picture quality is passed through untouched, exactly as your server sends it.
 
 ## اختصارات الكيبورد / Keyboard
@@ -97,4 +105,4 @@ with `nodeIntegration` off and `contextIsolation` on, while `webSecurity` is
 disabled so http streams play and cross-origin media is not blocked. External
 links open in the system browser; navigation away from the local UI is blocked.
 
-النسخة: **3.9.6** — قسم راديو (radio-browser.info، مصر والعربي وحكايات ودراما أولاً، بحث وتصنيفات ومفضلة، والصوت مكمل في الخلفية وانت مصغّر البرنامج) فوق قائمة عائمة ولوحة تصنيفات عائمة وبلاير شيك بثيم التطبيق الفحمي والأحمر.
+النسخة: **3.9.7** — بودكاست وحكايات صوتية (اكتشاف عربي/حكايات أولاً عبر iTunes Search، والحلقات من RSS الرسمي لكل برنامج، اشتراك وتكملة من مكان الوقوف)، وضع نوم ذكي (بعد الحلقة أو دقائق أو ساعة محددة مع fade للصوت)، وتنبيهات ويندوز للحلقات الجديدة وماتشات فرقك (TheSportsDB المجاني)، فوق راديو 3.9.6 (radio-browser.info، مصر والعربي أولاً) وقائمة عائمة ولوحة تصنيفات عائمة وبلاير شيك بثيم التطبيق الفحمي والأحمر.

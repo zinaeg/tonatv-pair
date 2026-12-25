@@ -1,6 +1,6 @@
 {
-  "version": "3.9.9",
+  "version": "3.9.10",
   "url": "https://github.com/zinaeg/tonatv-pair/releases/download/windows-latest/TunaTv-portable.exe",
-  "sha256": "2863a80fb9d9a19f613fd29044e0bae887a6bd625f0373a71a1eda0f156ddf4f",
-  "notes": "3.9.9: إصلاح تشغيل Twitch وYouTube جوه التطبيق — التشغيل مبقاش يطلع بره التطبيق، مع الحفاظ على بياناتك وإعداداتك."
+  "sha256": "8e852fc932b9ec5af02665a81acba39ca909fc9e98905ee01b2a262f8a0fa53d",
+  "notes": "3.9.10: بحث فوري من الكتالوج المحلي أثناء الكتابة من غير انتظار تحميل، مع الحفاظ على بياناتك وإعداداتك."
 }

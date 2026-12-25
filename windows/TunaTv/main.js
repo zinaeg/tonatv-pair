@@ -16,7 +16,7 @@ const posterCore = require('./poster-core');
 const dns = require('dns').promises;
 const { createEmbedHost } = require('./embed-host');
 
-const VERSION = '3.9.9';
+const VERSION = '3.9.10';
 
 // Process identity: Task Manager / Alt-Tab show "TunaTv", not "Electron".
 app.setName('TunaTv');

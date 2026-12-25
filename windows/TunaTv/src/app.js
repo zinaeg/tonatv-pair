@@ -476,11 +476,18 @@ function currentList() {
   if (S.query) {
     const q = norm(S.query);
     const words = q.split(' ').filter(Boolean);
+    // 3.9.10: normalized titles cached on the item — re-normalizing
+    // the whole catalog on every keystroke was the search stall.
     const pool = [].concat(S.items.live, S.items.movies, S.items.series);
-    return pool.filter(it => {
-      const t = norm(it.title);
-      return words.every(w => t.includes(w));
-    }).slice(0, 600);
+    const out = [];
+    for (const it of pool) {
+      if (it._norm === undefined) it._norm = norm(it.title);
+      if (words.every(w => it._norm.includes(w))) {
+        out.push(it);
+        if (out.length >= 600) break;
+      }
+    }
+    return out;
   }
   if (S.tab === 'favorites') {
     return S.favorites.map(f => ({
@@ -1553,13 +1560,17 @@ $('searchInput').addEventListener('input', (e) => {
     }
     S.query = e.target.value.trim();
     if (S.query) {
-      // make sure all catalogs are available for search
-      try { await Promise.all([loadTab('live'), loadTab('movies'), loadTab('series')]); } catch (_) {}
+      // 3.9.10: answer instantly from what's loaded; missing
+      // catalogs load behind and re-render when they land.
       renderCategories(); renderGrid();
+      const q = S.query;
+      Promise.all([loadTab('live'), loadTab('movies'), loadTab('series')])
+        .then(() => { if (S.query === q) renderGrid(); })
+        .catch(() => {});
     } else {
       switchTab(S.tab === 'stream' ? 'stream' : S.tab);
     }
-  }, 350);
+  }, 120);
 });
 $('detailBack').addEventListener('click', () => {
   show('appView');

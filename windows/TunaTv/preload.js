@@ -15,5 +15,5 @@ contextBridge.exposeInMainWorld('tunaBridge', {
   embedHost: () => ipcRenderer.invoke('embed-host'),
   notify: (opts) => ipcRenderer.invoke('notify', opts),
   onNotifyClick: (cb) => ipcRenderer.on('notify-clicked', (_e, d) => cb(d)),
-  version: '3.9.9'
+  version: '3.9.10'
 });

@@ -337,16 +337,16 @@ test('podcast UI: tab, lazy load, Player-A bar reuse, resume, sleep, alerts', ()
   assert.ok(css.includes('var(--accent)'), 'podcast UI uses the theme accent');
 });
 
-test('3.9.9: versions + cores ship; update/CW/categories/radio untouched', () => {
+test('3.9.10: versions + cores ship; update/CW/categories/radio untouched', () => {
   const pkg = JSON.parse(read('package.json'));
   const main = read('main.js');
   const preload = read('preload.js');
   const html = read('src/index.html');
   const app = read('src/app.js');
-  assert.equal(pkg.version, '3.9.9');
-  assert.equal(main.match(/const VERSION = '([^']+)'/)[1], '3.9.9');
-  assert.ok(preload.includes("version: '3.9.9'"));
-  assert.equal((html.match(/TunaTv 3\.9\.9/g) || []).length, 3);
+  assert.equal(pkg.version, '3.9.10');
+  assert.equal(main.match(/const VERSION = '([^']+)'/)[1], '3.9.10');
+  assert.ok(preload.includes("version: '3.9.10'"));
+  assert.equal((html.match(/TunaTv 3\.9\.10/g) || []).length, 3);
   assert.ok(pkg.build.files.includes('podcast-core.js'));
   assert.ok(pkg.build.files.includes('alerts-core.js'));
   assert.ok(pkg.build.files.includes('radio-core.js'));

@@ -1,6 +1,6 @@
 {
-  "version": "3.9.7",
+  "version": "3.9.8",
   "url": "https://github.com/zinaeg/tonatv-pair/releases/download/windows-latest/TunaTv-portable.exe",
-  "sha256": "e9d169ea307f67d46df442c88d0259a90d0b7ea9efa435ab685edf918c6983b6",
-  "notes": "3.9.7: قسم بودكاست وحكايات جديد مع استكمال من مكان ما وقفت، وضع نوم ذكي يهدّي الصوت ويوقف بالتدريج، وتنبيهات للماتشات والحلقات الجديدة، مع الحفاظ على بياناتك وإعداداتك."
+  "sha256": "377ef70ed40c8f959fc8b26c4f72c9a6be79073c7f9595eab3ca44e4c59a9e43",
+  "notes": "3.9.8: 4 ثيمات Attack on Titan (ميكاسا، ليفاي، هانجي، أرمين) بخط Cinzel وتونة بأوتفيت كل ثيم، وقسما Twitch وYouTube بالمشغلات الرسمية جوه التطبيق، مع الحفاظ على بياناتك وإعداداتك."
 }

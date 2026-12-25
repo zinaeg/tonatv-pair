@@ -1,6 +1,6 @@
 {
-  "version": "3.9.5",
+  "version": "3.9.6",
   "url": "https://github.com/zinaeg/tonatv-pair/releases/download/windows-latest/TunaTv-portable.exe",
-  "sha256": "18509a952c38a76e41abece8888646c201b56a4a998c39e5fdcf906122f552fa",
-  "notes": "3.9.5 نسخة إنقاذ: بروفايل نظيف منفصل من غير مسح بياناتك القديمة، إلغاء قفل النسخة الواحدة اللي كان بيمنع الفتح، ونافذة تظهر فوراً."
+  "sha256": "f731c7b2f9981fd05757bafd79b24ee453227114c9fa4d05cd49be87aab20475",
+  "notes": "3.9.6: قسم راديو جديد فيه محطات وحكايات ودراما وقناة Mix Drama، تشغيل صوتي يكمل وانت بتتصفح، مع الحفاظ على بياناتك وإعداداتك."
 }
